@@ -53,6 +53,12 @@
     width: 100%; font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
   }
+  h2 { font-size: 16px; margin: 20px 0 4px; }
+  textarea {
+    width: 100%; font: 14px/1.5 ui-monospace, Consolas, monospace; color: var(--text);
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    resize: vertical;
+  }
   .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .rule .wide { grid-column: 1 / -1; }
   .rule .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
@@ -79,11 +85,21 @@
   <section id="view-rules" hidden>
     <p class="hint">
       여기서 저장하면 폰 앱이 다음 문자부터 바로 적용합니다.
-      정규식을 비우면 4~8자리 숫자를 찾습니다. 괄호 그룹이 있으면 첫 그룹만 씁니다.
+    </p>
+    <h2>발신번호</h2>
+    <p class="hint">
+      인증번호 정규식을 비우면 "인증번호" 뒤의 숫자를 찾습니다.
+      아이디 정규식을 넣으면 본문에서 아이디를 뽑아 아래 접점 목록의 이름으로 표시합니다.
     </p>
     <div id="rules"></div>
+    <button id="add-rule">번호 추가</button>
+    <h2>접점 목록</h2>
+    <p class="hint">
+      한 줄에 하나씩 "아이디 접점이름" 으로 적습니다. 엑셀에서 두 칸을 복사해 붙여넣어도 됩니다.
+      목록에 없는 아이디는 아이디 그대로 표시됩니다.
+    </p>
+    <textarea id="ids" rows="10" spellcheck="false" placeholder="PE12345678 상도&#10;PE87654321 신도림"></textarea>
     <div class="row">
-      <button id="add-rule">번호 추가</button>
       <button id="save-rules" class="primary">저장</button>
     </div>
   </section>
@@ -213,8 +229,11 @@
       const age = Date.now() - Number(c.ts);
       const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
       const info = el('div', 'info');
-      info.append(el('div', 'label', String(c.label ?? '')),
-        el('div', 'meta', `${ago(Number(c.ts))} · ${clock(Number(c.ts))}`));
+      // 접점 이름이 있으면 그것을, 없으면 아이디를, 둘 다 없으면 발신번호 이름을 크게 보여준다
+      const title = c.place || c.id || c.label || '';
+      const sub = [c.place || c.id ? c.label : '', c.place ? c.id : '',
+        ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
+      info.append(el('div', 'label', String(title)), el('div', 'meta', sub));
       const copy = el('button', '', '복사');
       copy.addEventListener('click', async () => {
         try {
@@ -241,7 +260,8 @@
     };
     const label = field('f-label', '이름 (예: 코스트코)', rule.label);
     const sender = field('f-sender', '발신번호 (예: 1588-1234)', rule.sender);
-    const regex = field('f-regex wide', '정규식 (비우면 4~8자리 숫자)', rule.regex);
+    const regex = field('f-regex wide', '인증번호 정규식 (비우면 자동)', rule.regex);
+    const idRegex = field('f-idregex wide', '아이디 정규식 (선택, 예: PE\\d{8})', rule.idRegex);
     const foot = el('div', 'foot');
     const toggle = el('label');
     const check = el('input'); check.type = 'checkbox'; check.className = 'f-enabled';
@@ -250,7 +270,7 @@
     const remove = el('button', 'link', '삭제');
     remove.addEventListener('click', () => card.remove());
     foot.append(toggle, remove);
-    card.append(label, sender, regex, foot);
+    card.append(label, sender, regex, idRegex, foot);
     return card;
   }
   async function loadRules() {
@@ -258,6 +278,7 @@
     try {
       const res = await gh('config.json');
       let rules = [];
+      let ids = {};
       if (res.status === 404) {
         const probe = await gh('');
         if (!probe.ok) { setStatus(explain(probe.status), true); return; }
@@ -269,8 +290,10 @@
         rulesSha = file.sha;
         const data = JSON.parse(decode(file.content));
         rules = Array.isArray(data.rules) ? data.rules : [];
+        ids = data.ids && typeof data.ids === 'object' ? data.ids : {};
       }
       $('rules').replaceChildren(...rules.map(ruleRow));
+      $('ids').value = Object.entries(ids).map(([id, name]) => `${id} ${name}`).join('\n');
       rulesLoaded = true;
       setStatus(rules.length ? '' : '등록된 번호가 없습니다. "번호 추가"로 시작하세요.');
     } catch (e) {
@@ -285,20 +308,30 @@
         label: card.querySelector('.f-label').value.trim(),
         sender: card.querySelector('.f-sender').value.trim(),
         regex: card.querySelector('.f-regex').value.trim(),
+        idRegex: card.querySelector('.f-idregex').value.trim(),
         enabled: card.querySelector('.f-enabled').checked,
       };
       if (!rule.sender) { setStatus('발신번호가 비어 있는 항목이 있습니다.', true); return; }
-      if (rule.regex) {
-        try { new RegExp(rule.regex); } catch {
-          setStatus(`정규식이 올바르지 않습니다: ${rule.regex}`, true); return;
+      for (const pattern of [rule.regex, rule.idRegex]) {
+        if (!pattern) continue;
+        try { new RegExp(pattern); } catch {
+          setStatus(`정규식이 올바르지 않습니다: ${pattern}`, true); return;
         }
       }
       if (!rule.label) rule.label = rule.sender;
       rules.push(rule);
     }
+    const ids = {};
+    for (const raw of $('ids').value.split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      const m = line.match(/^(\S+?)[\s,]+(.+)$/);
+      if (!m) { setStatus(`접점 목록 형식이 맞지 않습니다: ${line}`, true); return; }
+      ids[m[1]] = m[2].trim();
+    }
     setStatus('저장 중...');
     try {
-      const body = { message: 'config 수정', content: encode(JSON.stringify({ rules }, null, 2)) };
+      const body = { message: 'config 수정', content: encode(JSON.stringify({ rules, ids }, null, 2)) };
       if (rulesSha) body.sha = rulesSha;
       const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!res.ok) { setStatus(explain(res.status), true); return; }
