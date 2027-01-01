@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>인증번호</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #16181d; --muted: #6b7280;
+    --line: #e2e5ea; --accent: #2563eb; --fresh: #e8f0ff; --danger: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111317; --card: #1b1e24; --text: #eceef2; --muted: #9aa1ad;
+      --line: #2c313a; --accent: #6b9bff; --fresh: #1c2a4a; --danger: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; flex: 1; }
+  nav { display: flex; gap: 4px; }
+  button {
+    font: inherit; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button.link { border: 0; background: none; color: var(--danger); padding: 4px 6px; }
+  #status { color: var(--muted); font-size: 13px; min-height: 20px; margin-bottom: 8px; }
+  #status.error { color: var(--danger); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 10px;
+  }
+  .code-card { display: flex; align-items: center; gap: 12px; }
+  .code-card.fresh { background: var(--fresh); border-color: var(--accent); }
+  .code-card.old { opacity: .55; }
+  .code-card .info { flex: 1; min-width: 0; }
+  .code-card .label { font-weight: 600; }
+  .code-card .meta { color: var(--muted); font-size: 13px; }
+  .code-card .code {
+    font: 700 28px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px;
+  }
+  .empty { color: var(--muted); text-align: center; padding: 32px 0; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password] {
+    width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rule .wide { grid-column: 1 / -1; }
+  .rule .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+  .rule .foot label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 14px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>인증번호</h1>
+    <nav>
+      <button id="tab-codes">조회</button>
+      <button id="tab-rules">매핑</button>
+      <button id="tab-setup">연결</button>
+    </nav>
+  </header>
+  <div id="status"></div>
+
+  <section id="view-codes"></section>
+
+  <section id="view-rules" hidden>
+    <p class="hint">
+      여기서 저장하면 폰 앱이 다음 문자부터 바로 적용합니다.
+      정규식을 비우면 4~8자리 숫자를 찾습니다. 괄호 그룹이 있으면 첫 그룹만 씁니다.
+    </p>
+    <div id="rules"></div>
+    <div class="row">
+      <button id="add-rule">번호 추가</button>
+      <button id="save-rules" class="primary">저장</button>
+    </div>
+  </section>
+
+  <section id="view-setup" hidden>
+    <div class="card">
+      <label for="owner">GitHub 계정 (owner)</label>
+      <input type="text" id="owner" autocomplete="off" spellcheck="false">
+      <label for="repo">데이터 레포 이름 (private)</label>
+      <input type="text" id="repo" autocomplete="off" spellcheck="false">
+      <label for="token">토큰 (해당 레포의 Contents 읽기/쓰기)</label>
+      <input type="password" id="token" autocomplete="off">
+      <div class="row">
+        <button id="save-setup" class="primary">저장</button>
+        <button id="clear-setup">이 브라우저에서 지우기</button>
+      </div>
+      <p class="hint">입력값은 이 브라우저에만 저장되고 GitHub API 외에는 어디로도 전송되지 않습니다.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const POLL_MS = 4000;
+  const FRESH_MS = 5 * 60 * 1000;   // 이 시간 안의 코드는 강조
+  const OLD_MS = 30 * 60 * 1000;    // 이 시간이 지나면 흐리게
+  const KEY = 'smsrelay';
+  const $ = (id) => document.getElementById(id);
+
+  let setup = loadSetup();
+  let codes = [];
+  let codesEtag = null;
+  let rulesSha = null;
+  let rulesLoaded = false;
+  let timer = null;
+  let current = 'codes';
+
+  function loadSetup() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+  }
+  const isReady = () => Boolean(setup.owner && setup.repo && setup.token);
+
+  function setStatus(text, isError) {
+    $('status').textContent = text || '';
+    $('status').classList.toggle('error', Boolean(isError));
+  }
+
+  // ---------- GitHub API ----------
+  async function gh(path, options = {}) {
+    const url = `https://api.github.com/repos/${encodeURIComponent(setup.owner)}/`
+      + `${encodeURIComponent(setup.repo)}/contents/${path}`;
+    return fetch(url, {
+      ...options,
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${setup.token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.headers || {}),
+      },
+    });
+  }
+  function decode(b64) {
+    const bin = atob(b64.replace(/\s/g, ''));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  }
+  function encode(text) {
+    let bin = '';
+    new TextEncoder().encode(text).forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function explain(status) {
+    if (status === 401) return '토큰이 올바르지 않거나 만료되었습니다.';
+    if (status === 403) return '토큰 권한이 부족하거나 호출 한도를 넘었습니다.';
+    if (status === 404) return '레포를 찾을 수 없습니다. 계정/레포 이름과 토큰 권한을 확인하세요.';
+    if (status === 409) return '그 사이 다른 곳에서 수정되었습니다. 다시 불러온 뒤 저장하세요.';
+    return `GitHub 오류 (HTTP ${status})`;
+  }
+
+  // ---------- 조회 ----------
+  async function poll() {
+    if (!isReady() || document.hidden || current !== 'codes') return;
+    try {
+      const res = await gh('codes.json', codesEtag ? { headers: { 'If-None-Match': codesEtag } } : {});
+      if (res.status === 304) { setStatus(`확인: ${clock(Date.now())}`); renderCodes(); return; }
+      if (res.status === 404) {
+        // 레포가 틀린 건지 아직 코드가 없는 건지 구분한다
+        const probe = await gh('');
+        if (!probe.ok) { setStatus(explain(probe.status), true); return; }
+        codes = []; codesEtag = null;
+      } else if (!res.ok) {
+        setStatus(explain(res.status), true); return;
+      } else {
+        codesEtag = res.headers.get('ETag');
+        const data = JSON.parse(decode((await res.json()).content));
+        codes = Array.isArray(data.codes) ? data.codes : [];
+      }
+      setStatus(`확인: ${clock(Date.now())}`);
+      renderCodes();
+    } catch (e) {
+      setStatus('네트워크 오류: ' + e.message, true);
+    }
+  }
+  const clock = (ts) => new Date(ts).toLocaleTimeString('ko-KR', { hour12: false });
+  function ago(ts) {
+    const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (s < 60) return `${s}초 전`;
+    if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+    if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+    return `${Math.floor(s / 86400)}일 전`;
+  }
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function renderCodes() {
+    const root = $('view-codes');
+    root.replaceChildren();
+    if (!codes.length) {
+      root.append(el('div', 'empty', '아직 받은 인증번호가 없습니다'));
+      return;
+    }
+    for (const c of codes) {
+      const age = Date.now() - Number(c.ts);
+      const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
+      const info = el('div', 'info');
+      info.append(el('div', 'label', String(c.label ?? '')),
+        el('div', 'meta', `${ago(Number(c.ts))} · ${clock(Number(c.ts))}`));
+      const copy = el('button', '', '복사');
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(String(c.code));
+          copy.textContent = '복사됨';
+        } catch {
+          copy.textContent = '복사 실패';
+        }
+        setTimeout(() => { copy.textContent = '복사'; }, 1500);
+      });
+      card.append(info, el('div', 'code', String(c.code ?? '')), copy);
+      root.append(card);
+    }
+  }
+
+  // ---------- 매핑 ----------
+  function ruleRow(rule = {}) {
+    const card = el('div', 'card rule');
+    const field = (cls, placeholder, value) => {
+      const input = el('input');
+      input.type = 'text'; input.className = cls; input.placeholder = placeholder;
+      input.value = value || ''; input.autocomplete = 'off'; input.spellcheck = false;
+      return input;
+    };
+    const label = field('f-label', '이름 (예: 코스트코)', rule.label);
+    const sender = field('f-sender', '발신번호 (예: 1588-1234)', rule.sender);
+    const regex = field('f-regex wide', '정규식 (비우면 4~8자리 숫자)', rule.regex);
+    const foot = el('div', 'foot');
+    const toggle = el('label');
+    const check = el('input'); check.type = 'checkbox'; check.className = 'f-enabled';
+    check.checked = rule.enabled !== false;
+    toggle.append(check, '사용');
+    const remove = el('button', 'link', '삭제');
+    remove.addEventListener('click', () => card.remove());
+    foot.append(toggle, remove);
+    card.append(label, sender, regex, foot);
+    return card;
+  }
+  async function loadRules() {
+    setStatus('매핑 불러오는 중...');
+    try {
+      const res = await gh('config.json');
+      let rules = [];
+      if (res.status === 404) {
+        const probe = await gh('');
+        if (!probe.ok) { setStatus(explain(probe.status), true); return; }
+        rulesSha = null;
+      } else if (!res.ok) {
+        setStatus(explain(res.status), true); return;
+      } else {
+        const file = await res.json();
+        rulesSha = file.sha;
+        const data = JSON.parse(decode(file.content));
+        rules = Array.isArray(data.rules) ? data.rules : [];
+      }
+      $('rules').replaceChildren(...rules.map(ruleRow));
+      rulesLoaded = true;
+      setStatus(rules.length ? '' : '등록된 번호가 없습니다. "번호 추가"로 시작하세요.');
+    } catch (e) {
+      setStatus('네트워크 오류: ' + e.message, true);
+    }
+  }
+  async function saveRules() {
+    if (!rulesLoaded) { setStatus('매핑을 먼저 불러와야 합니다.', true); return; }
+    const rules = [];
+    for (const card of $('rules').children) {
+      const rule = {
+        label: card.querySelector('.f-label').value.trim(),
+        sender: card.querySelector('.f-sender').value.trim(),
+        regex: card.querySelector('.f-regex').value.trim(),
+        enabled: card.querySelector('.f-enabled').checked,
+      };
+      if (!rule.sender) { setStatus('발신번호가 비어 있는 항목이 있습니다.', true); return; }
+      if (rule.regex) {
+        try { new RegExp(rule.regex); } catch {
+          setStatus(`정규식이 올바르지 않습니다: ${rule.regex}`, true); return;
+        }
+      }
+      if (!rule.label) rule.label = rule.sender;
+      rules.push(rule);
+    }
+    setStatus('저장 중...');
+    try {
+      const body = { message: 'config 수정', content: encode(JSON.stringify({ rules }, null, 2)) };
+      if (rulesSha) body.sha = rulesSha;
+      const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
+      if (!res.ok) { setStatus(explain(res.status), true); return; }
+      rulesSha = (await res.json()).content.sha;
+      setStatus(`저장했습니다 (${clock(Date.now())})`);
+    } catch (e) {
+      setStatus('네트워크 오류: ' + e.message, true);
+    }
+  }
+
+  // ---------- 화면 전환 ----------
+  function show(name) {
+    current = name;
+    for (const v of ['codes', 'rules', 'setup']) {
+      $('view-' + v).hidden = v !== name;
+      $('tab-' + v).classList.toggle('on', v === name);
+    }
+    setStatus('');
+    if (name === 'codes') { renderCodes(); poll(); }
+    if (name === 'rules') loadRules();
+    if (name === 'setup') {
+      $('owner').value = setup.owner || '';
+      $('repo').value = setup.repo || '';
+      $('token').value = setup.token || '';
+    }
+  }
+  function guarded(name) {
+    if (!isReady()) { show('setup'); setStatus('먼저 레포와 토큰을 입력하세요.'); return; }
+    show(name);
+  }
+
+  $('tab-codes').addEventListener('click', () => guarded('codes'));
+  $('tab-rules').addEventListener('click', () => guarded('rules'));
+  $('tab-setup').addEventListener('click', () => show('setup'));
+  $('add-rule').addEventListener('click', () => $('rules').append(ruleRow()));
+  $('save-rules').addEventListener('click', saveRules);
+  $('save-setup').addEventListener('click', () => {
+    setup = {
+      owner: $('owner').value.trim(), repo: $('repo').value.trim(), token: $('token').value.trim(),
+    };
+    localStorage.setItem(KEY, JSON.stringify(setup));
+    codes = []; codesEtag = null; rulesSha = null; rulesLoaded = false;
+    guarded('codes');
+  });
+  $('clear-setup').addEventListener('click', () => {
+    localStorage.removeItem(KEY);
+    setup = {}; codes = []; codesEtag = null; rulesSha = null; rulesLoaded = false;
+    show('setup');
+    setStatus('이 브라우저에서 지웠습니다.');
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+  guarded('codes');
+  timer = setInterval(poll, POLL_MS);
+})();
+</script>
+</body>
+</html>
