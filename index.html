@@ -59,22 +59,43 @@
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
     resize: vertical;
   }
-  .store-head, .store-row {
-    display: grid; grid-template-columns: 1fr 1.3fr 1.3fr 36px 44px; gap: 6px;
-    align-items: center; margin-bottom: 6px;
+  /* 접점 표: 엑셀처럼 한 줄이 접점 하나 */
+  .store-table {
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+    background: var(--card); margin-bottom: 8px;
   }
-  .store-head { color: var(--muted); font-size: 13px; padding: 0 2px; }
-  .store-row input[type=text] { background: var(--card); min-width: 0; }
-  .store-row .use { margin: 0; display: flex; justify-content: center; }
+  .store-head, .store-row {
+    display: grid; grid-template-columns: 1fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
+  }
+  .store-head span {
+    padding: 7px 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+    background: var(--bg); border-right: 1px solid var(--line);
+  }
+  .store-row { border-top: 1px solid var(--line); }
+  .store-row > *, .store-head span { min-width: 0; }
+  .store-row > * { border-right: 1px solid var(--line); }
+  .store-head span:last-child, .store-row > *:last-child { border-right: 0; }
+  .store-row input[type=text] {
+    border: 0; border-right: 1px solid var(--line); border-radius: 0;
+    background: transparent; padding: 8px 10px;
+  }
+  .store-row input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .store-row .use { margin: 0; display: flex; align-items: center; justify-content: center; }
   .store-row .use span { display: none; }
+  .store-row button.link { border-radius: 0; }
   @media (max-width: 560px) {
     /* 좁은 화면에서는 한 줄에 다 안 들어가므로 접점마다 묶어서 세로로 보여준다 */
+    .store-table { border: 0; background: none; overflow: visible; }
     .store-head { display: none; }
     .store-row {
-      grid-template-columns: 1fr auto; background: var(--card);
+      grid-template-columns: 1fr auto; gap: 6px; background: var(--card);
       border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px;
     }
-    .store-row input[type=text] { grid-column: 1 / -1; background: var(--bg); }
+    .store-row > * { border-right: 0; }
+    .store-row input[type=text] {
+      grid-column: 1 / -1; background: var(--bg);
+      border: 1px solid var(--line); border-radius: 8px;
+    }
     .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 14px; }
     .store-row .use span { display: inline; }
   }
@@ -109,12 +130,15 @@
     <p class="hint">
       SKT는 문자 본문의 아이디로, LG U+는 발신번호로 접점을 구분합니다.
       한 줄이 접점 하나입니다. 한 접점에 여러 개면 쉼표로 나눠 적고, 해당 없는 칸은 비워두세요.
+      엑셀에서 여러 칸을 복사해 표에 붙여넣을 수 있습니다.
     </p>
-    <div class="store-head">
-      <span>접점 이름</span><span>SKT 아이디</span><span>LG U+ 발신번호</span><span>사용</span><span></span>
+    <div class="store-table">
+      <div class="store-head">
+        <span>접점코드</span><span>SKT (ID)</span><span>LG U+ (발신번호)</span><span>사용</span><span></span>
+      </div>
+      <div id="stores"></div>
     </div>
-    <div id="stores"></div>
-    <button id="add-store">접점 추가</button>
+    <button id="add-store">+ 행 추가</button>
     <h2>기타 발신번호</h2>
     <p class="hint">
       접점에 해당하지 않는 문자를 발신번호로 받습니다. 접점에 등록되지 않은 SKT 아이디도
@@ -283,9 +307,9 @@
   function storeRow(store = {}) {
     const row = el('div', 'store-row');
     const list = (v) => (Array.isArray(v) ? v.join(', ') : '');
-    const name = textField('s-name', '접점 이름', store.name);
-    const skt = textField('s-skt', 'SKT 아이디', list(store.sktIds));
-    const lgu = textField('s-lgu', 'LG U+ 발신번호', list(store.lguSenders));
+    const name = textField('s-name', '접점코드', store.name);
+    const skt = textField('s-skt', 'SKT ID', list(store.sktIds));
+    const lgu = textField('s-lgu', '발신번호', list(store.lguSenders));
     const toggle = el('label', 'use');
     const check = el('input'); check.type = 'checkbox'; check.className = 's-enabled';
     check.checked = store.enabled !== false; check.title = '사용';
@@ -339,8 +363,9 @@
       }
       $('rules').replaceChildren(...rules.map(ruleRow));
       $('stores').replaceChildren(...stores.map(storeRow));
+      if (!stores.length) $('stores').append(storeRow());
       rulesLoaded = true;
-      setStatus(stores.length || rules.length ? '' : '등록된 항목이 없습니다. "접점 추가"로 시작하세요.');
+      setStatus(stores.length || rules.length ? '' : '등록된 항목이 없습니다. 표에 접점을 입력하고 저장하세요.');
     } catch (e) {
       setStatus('네트워크 오류: ' + e.message, true);
     }
@@ -375,7 +400,8 @@
         lguSenders: card.querySelector('.s-lgu').value.split(',').map((v) => v.trim()).filter(Boolean),
         enabled: card.querySelector('.s-enabled').checked,
       };
-      if (!store.name) { setStatus('이름이 비어 있는 접점이 있습니다.', true); return; }
+      if (!store.name && !store.sktIds.length && !store.lguSenders.length) continue; // 빈 줄은 버린다
+      if (!store.name) { setStatus('접점코드가 비어 있는 줄이 있습니다.', true); return; }
       for (const id of store.sktIds) {
         if (seenIds.has(id)) { setStatus(`SKT 아이디가 중복됩니다: ${id}`, true); return; }
         seenIds.add(id);
@@ -419,6 +445,23 @@
   $('tab-codes').addEventListener('click', () => guarded('codes'));
   $('tab-rules').addEventListener('click', () => guarded('rules'));
   $('tab-setup').addEventListener('click', () => show('setup'));
+  // 엑셀에서 복사한 여러 칸(탭/줄바꿈 구분)을 붙여넣으면 현재 칸부터 표에 채운다
+  $('stores').addEventListener('paste', (event) => {
+    const text = event.clipboardData ? event.clipboardData.getData('text') : '';
+    if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소처럼 붙여넣는다
+    const cols = ['s-name', 's-skt', 's-lgu'];
+    const startCol = cols.findIndex((c) => event.target.classList.contains(c));
+    if (startCol < 0) return;
+    event.preventDefault();
+    let row = event.target.closest('.store-row');
+    for (const line of text.replace(/\r/g, '').replace(/\n+$/, '').split('\n')) {
+      if (!row) { row = storeRow(); $('stores').append(row); }
+      line.split('\t').forEach((cell, i) => {
+        if (startCol + i < cols.length) row.querySelector('.' + cols[startCol + i]).value = cell.trim();
+      });
+      row = row.nextElementSibling;
+    }
+  });
   $('add-store').addEventListener('click', () => $('stores').append(storeRow()));
   $('add-rule').addEventListener('click', () => $('rules').append(ruleRow()));
   $('save-rules').addEventListener('click', saveRules);
