@@ -99,7 +99,7 @@
     background: var(--panel); margin-bottom: 8px;
   }
   .store-head, .store-row {
-    display: grid; grid-template-columns: 1fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
+    display: grid; grid-template-columns: 1fr .8fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
   }
   .store-head span {
     padding: 7px 10px; font-size: 11px; font-weight: 600; color: var(--muted);
@@ -174,7 +174,7 @@
     </p>
     <div class="store-table">
       <div class="store-head">
-        <span>접점코드</span><span>SKT (ID)</span><span>LG U+ (발신번호)</span><span>사용</span><span></span>
+        <span>접점</span><span>코드</span><span>SKT (ID)</span><span>LG U+ (발신번호)</span><span>사용</span><span></span>
       </div>
       <div id="stores"></div>
     </div>
@@ -352,7 +352,8 @@
   function storeRow(store = {}) {
     const row = el('div', 'store-row');
     const list = (v) => (Array.isArray(v) ? v.join(', ') : '');
-    const name = textField('s-name', '접점코드', store.name);
+    const name = textField('s-name', '접점', store.name);
+    const code = textField('s-code', '코드', store.code);
     const skt = textField('s-skt', 'SKT ID', list(store.sktIds));
     const lgu = textField('s-lgu', '발신번호', list(store.lguSenders));
     const toggle = el('label', 'use');
@@ -361,7 +362,7 @@
     toggle.append(check, el('span', '', '사용'));
     const remove = el('button', 'link', '삭제');
     remove.addEventListener('click', () => row.remove());
-    row.append(name, skt, lgu, toggle, remove);
+    row.append(name, code, skt, lgu, toggle, remove);
     return row;
   }
   function ruleRow(rule = {}) {
@@ -441,12 +442,13 @@
     for (const card of $('stores').children) {
       const store = {
         name: card.querySelector('.s-name').value.trim(),
+        code: card.querySelector('.s-code').value.trim(),
         sktIds: card.querySelector('.s-skt').value.split(/[\s,]+/).filter(Boolean),
         lguSenders: card.querySelector('.s-lgu').value.split(',').map((v) => v.trim()).filter(Boolean),
         enabled: card.querySelector('.s-enabled').checked,
       };
-      if (!store.name && !store.sktIds.length && !store.lguSenders.length) continue; // 빈 줄은 버린다
-      if (!store.name) { setStatus('접점코드가 비어 있는 줄이 있습니다.', true); return; }
+      if (!store.name && !store.code && !store.sktIds.length && !store.lguSenders.length) continue; // 빈 줄은 버린다
+      if (!store.name) { setStatus('접점이 비어 있는 줄이 있습니다.', true); return; }
       for (const id of store.sktIds) {
         if (seenIds.has(id)) { setStatus(`SKT 아이디가 중복됩니다: ${id}`, true); return; }
         seenIds.add(id);
@@ -494,7 +496,7 @@
   $('stores').addEventListener('paste', (event) => {
     const text = event.clipboardData ? event.clipboardData.getData('text') : '';
     if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소처럼 붙여넣는다
-    const cols = ['s-name', 's-skt', 's-lgu'];
+    const cols = ['s-name', 's-code', 's-skt', 's-lgu'];
     const startCol = cols.findIndex((c) => event.target.classList.contains(c));
     if (startCol < 0) return;
     event.preventDefault();
