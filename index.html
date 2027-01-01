@@ -4,78 +4,109 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#283254">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <title>인증번호</title>
 <style>
+  /* 밤하늘 남색 바탕에 금색 강조. 직선 테두리와 얇은 선으로 게임 창처럼 보이게 한다. */
   :root {
-    --bg: #f5f6f8; --card: #fff; --text: #16181d; --muted: #6b7280;
-    --line: #e2e5ea; --accent: #2563eb; --fresh: #e8f0ff; --danger: #c62828;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #111317; --card: #1b1e24; --text: #eceef2; --muted: #9aa1ad;
-      --line: #2c313a; --accent: #6b9bff; --fresh: #1c2a4a; --danger: #ff8a80;
-    }
+    --bg: #181d2d; --panel: #1c2234; --panel-alt: #232a3f; --well: #121624;
+    --sky: #283254; --text: #f7f8fd; --dim: #c3cadd; --muted: #9ba2b9;
+    --line: rgba(255, 255, 255, .09); --line-strong: rgba(255, 255, 255, .16);
+    --accent: #e6ba66; --on-accent: #0a0d14;
+    --success: #6bd999; --danger: #f57373; --skt: #94c9ff; --lgu: #f799c9;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 system-ui, -apple-system, "Malgun Gothic", sans-serif;
+    margin: 0; min-height: 100vh; color: var(--text);
+    background: radial-gradient(1200px 600px at 50% -10%, #1a2138 0%, #0a0d16 70%) fixed #0a0d16;
+    font: 500 14px/1.5 Inter, "Fira Sans", Pretendard, "Malgun Gothic", system-ui, sans-serif;
   }
-  main { max-width: 720px; margin: 0 auto; padding: 16px; }
-  header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-  h1 { font-size: 20px; margin: 0; flex: 1; }
-  nav { display: flex; gap: 4px; }
+  main {
+    max-width: 760px; margin: 28px auto; padding-bottom: 18px; background: var(--bg);
+    border: 1px solid var(--line-strong); border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 5, .42), 0 18px 50px rgba(0, 0, 5, .6),
+      inset 0 1px 0 rgba(255, 255, 255, .07);
+  }
+  header {
+    display: flex; align-items: stretch; gap: 10px; padding: 0 6px 0 16px;
+    background: linear-gradient(180deg, var(--sky) 0%, var(--panel) 100%);
+    border-bottom: 1px solid var(--line);
+  }
+  h1 {
+    display: flex; align-items: center; gap: 9px; flex: 1; margin: 0; padding: 12px 0;
+    font-size: 15px; font-weight: 600; letter-spacing: .2px;
+  }
+  h1 svg { width: 16px; height: 16px; fill: var(--accent); filter: drop-shadow(0 0 5px rgba(230, 186, 102, .55)); }
+  nav { display: flex; }
+  nav button {
+    border: 0; border-radius: 0; background: none; color: var(--muted);
+    padding: 0 16px; font-size: 13px; font-weight: 600; border-bottom: 2px solid transparent;
+  }
+  nav button:hover { background: rgba(255, 255, 255, .05); color: var(--dim); }
+  nav button.on { color: var(--accent); border-bottom-color: var(--accent); background: rgba(230, 186, 102, .07); }
+  main > section, #status { margin-left: 18px; margin-right: 18px; }
   button {
-    font: inherit; color: var(--text); background: var(--card);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--panel-alt);
+    border: 1px solid var(--line-strong); border-radius: 2px; padding: 7px 14px; cursor: pointer;
   }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.on { border-color: var(--accent); color: var(--accent); }
-  button.link { border: 0; background: none; color: var(--danger); padding: 4px 6px; }
-  #status { color: var(--muted); font-size: 13px; min-height: 20px; margin-bottom: 8px; }
+  button:hover { background: #2b3350; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button.primary:hover { background: #f0c87a; }
+  button.link { border: 0; background: none; color: var(--danger); padding: 4px 6px; font-weight: 500; }
+  button.link:hover { background: rgba(245, 115, 115, .12); }
+  #status { color: var(--muted); font-size: 12px; min-height: 18px; margin-top: 12px; margin-bottom: 8px; }
   #status.error { color: var(--danger); }
   .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-    padding: 14px 16px; margin-bottom: 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 2px;
+    padding: 12px 14px; margin-bottom: 8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   }
-  .code-card { display: flex; align-items: center; gap: 12px; }
-  .code-card.fresh { background: var(--fresh); border-color: var(--accent); }
-  .code-card.old { opacity: .55; }
+  .code-card { display: flex; align-items: center; gap: 12px; border-left: 2px solid transparent; }
+  /* 방금 온 코드는 금색 빛이 줄을 따라 옅어지게 한다 */
+  .code-card.fresh {
+    border-left-color: var(--accent);
+    background: linear-gradient(90deg, rgba(230, 186, 102, .15) 0%, rgba(230, 186, 102, 0) 75%) var(--panel);
+  }
+  .code-card.old { opacity: .5; }
   .code-card .info { flex: 1; min-width: 0; }
-  .code-card .label { font-weight: 600; }
-  .code-card .label { font-size: 17px; }
+  .code-card .label { font-size: 15px; font-weight: 600; }
   .code-card .carrier { font-weight: 700; color: var(--accent); }
-  .code-card .carrier.skt { color: #3b82f6; }
-  .code-card .carrier.lgu { color: #e5399b; }
-  .code-card .meta { color: var(--muted); font-size: 13px; }
+  .code-card .carrier.skt { color: var(--skt); }
+  .code-card .carrier.lgu { color: var(--lgu); }
+  .code-card .meta { color: var(--muted); font-size: 12px; }
   .code-card .code {
-    font: 700 28px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px;
+    font: 600 27px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px; color: var(--text);
   }
-  .empty { color: var(--muted); text-align: center; padding: 32px 0; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  .code-card.fresh .code { color: var(--accent); text-shadow: 0 0 12px rgba(230, 186, 102, .3); }
+  .empty { color: var(--muted); text-align: center; padding: 36px 0; }
+  label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
   input[type=text], input[type=password] {
-    width: 100%; font: inherit; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    width: 100%; font: inherit; color: var(--text); background: var(--well);
+    border: 1px solid var(--line-strong); border-radius: 2px; padding: 7px 10px;
   }
-  h2 { font-size: 16px; margin: 20px 0 4px; }
-  textarea {
-    width: 100%; font: 14px/1.5 ui-monospace, Consolas, monospace; color: var(--text);
-    background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
-    resize: vertical;
+  input::placeholder { color: #6a7189; }
+  input[type=text]:focus, input[type=password]:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+  input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
+  h2 {
+    font-size: 13px; font-weight: 600; color: var(--accent); margin: 22px 0 4px;
+    padding-bottom: 5px; border-bottom: 1px solid var(--line);
   }
   /* 접점 표: 엑셀처럼 한 줄이 접점 하나 */
   .store-table {
-    border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
-    background: var(--card); margin-bottom: 8px;
+    border: 1px solid var(--line-strong); border-radius: 2px; overflow: hidden;
+    background: var(--panel); margin-bottom: 8px;
   }
   .store-head, .store-row {
     display: grid; grid-template-columns: 1fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
   }
   .store-head span {
-    padding: 7px 10px; font-size: 13px; font-weight: 600; color: var(--muted);
-    background: var(--bg); border-right: 1px solid var(--line);
+    padding: 7px 10px; font-size: 11px; font-weight: 600; color: var(--muted);
+    background: var(--well); border-right: 1px solid var(--line);
   }
   .store-row { border-top: 1px solid var(--line); }
+  .store-row:hover { background: rgba(255, 255, 255, .03); }
   .store-row > *, .store-head span { min-width: 0; }
   .store-row > * { border-right: 1px solid var(--line); }
   .store-head span:last-child, .store-row > *:last-child { border-right: 0; }
@@ -83,39 +114,44 @@
     border: 0; border-right: 1px solid var(--line); border-radius: 0;
     background: transparent; padding: 8px 10px;
   }
-  .store-row input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
   .store-row .use { margin: 0; display: flex; align-items: center; justify-content: center; }
   .store-row .use span { display: none; }
   .store-row button.link { border-radius: 0; }
   @media (max-width: 560px) {
-    /* 좁은 화면에서는 한 줄에 다 안 들어가므로 접점마다 묶어서 세로로 보여준다 */
+    /* 좁은 화면에서는 창 테두리를 없애고, 접점마다 묶어서 세로로 보여준다 */
+    main { margin: 0; border: 0; border-radius: 0; min-height: 100vh; }
+    main > section, #status { margin-left: 12px; margin-right: 12px; }
+    nav button { padding: 0 12px; }
     .store-table { border: 0; background: none; overflow: visible; }
     .store-head { display: none; }
     .store-row {
-      grid-template-columns: 1fr auto; gap: 6px; background: var(--card);
-      border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px;
+      grid-template-columns: 1fr auto; gap: 6px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 2px; padding: 10px; margin-bottom: 8px;
     }
     .store-row > * { border-right: 0; }
     .store-row input[type=text] {
-      grid-column: 1 / -1; background: var(--bg);
-      border: 1px solid var(--line); border-radius: 8px;
+      grid-column: 1 / -1; background: var(--well);
+      border: 1px solid var(--line-strong); border-radius: 2px;
     }
-    .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 14px; }
+    .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 13px; }
     .store-row .use span { display: inline; }
   }
   .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .rule .wide { grid-column: 1 / -1; }
   .rule .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-  .rule .foot label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 14px; }
-  .row { display: flex; gap: 8px; margin-top: 12px; }
-  .hint { color: var(--muted); font-size: 13px; }
+  .rule .foot label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>인증번호</h1>
+    <h1>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z"/></svg>
+      인증번호
+    </h1>
     <nav>
       <button id="tab-codes">조회</button>
       <button id="tab-rules">매핑</button>
