@@ -21,7 +21,7 @@
     margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.5 system-ui, -apple-system, "Malgun Gothic", sans-serif;
   }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
   header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
   h1 { font-size: 20px; margin: 0; flex: 1; }
   nav { display: flex; gap: 4px; }
@@ -59,6 +59,25 @@
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
     resize: vertical;
   }
+  .store-head, .store-row {
+    display: grid; grid-template-columns: 1fr 1.3fr 1.3fr 36px 44px; gap: 6px;
+    align-items: center; margin-bottom: 6px;
+  }
+  .store-head { color: var(--muted); font-size: 13px; padding: 0 2px; }
+  .store-row input[type=text] { background: var(--card); min-width: 0; }
+  .store-row .use { margin: 0; display: flex; justify-content: center; }
+  .store-row .use span { display: none; }
+  @media (max-width: 560px) {
+    /* 좁은 화면에서는 한 줄에 다 안 들어가므로 접점마다 묶어서 세로로 보여준다 */
+    .store-head { display: none; }
+    .store-row {
+      grid-template-columns: 1fr auto; background: var(--card);
+      border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px;
+    }
+    .store-row input[type=text] { grid-column: 1 / -1; background: var(--bg); }
+    .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 14px; }
+    .store-row .use span { display: inline; }
+  }
   .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .rule .wide { grid-column: 1 / -1; }
   .rule .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
@@ -89,8 +108,11 @@
     <h2>접점</h2>
     <p class="hint">
       SKT는 문자 본문의 아이디로, LG U+는 발신번호로 접점을 구분합니다.
-      한 접점에 여러 개면 쉼표로 나눠 적습니다. 해당 없는 칸은 비워두세요.
+      한 줄이 접점 하나입니다. 한 접점에 여러 개면 쉼표로 나눠 적고, 해당 없는 칸은 비워두세요.
     </p>
+    <div class="store-head">
+      <span>접점 이름</span><span>SKT 아이디</span><span>LG U+ 발신번호</span><span>사용</span><span></span>
+    </div>
     <div id="stores"></div>
     <button id="add-store">접점 추가</button>
     <h2>기타 발신번호</h2>
@@ -259,21 +281,19 @@
     return input;
   }
   function storeRow(store = {}) {
-    const card = el('div', 'card rule');
+    const row = el('div', 'store-row');
     const list = (v) => (Array.isArray(v) ? v.join(', ') : '');
-    const name = textField('s-name wide', '접점 이름 (예: 상도)', store.name);
-    const skt = textField('s-skt wide', 'SKT 아이디 (예: PE12345678)', list(store.sktIds));
-    const lgu = textField('s-lgu wide', 'LG U+ 발신번호 (예: 010-1234-5678)', list(store.lguSenders));
-    const foot = el('div', 'foot');
-    const toggle = el('label');
+    const name = textField('s-name', '접점 이름', store.name);
+    const skt = textField('s-skt', 'SKT 아이디', list(store.sktIds));
+    const lgu = textField('s-lgu', 'LG U+ 발신번호', list(store.lguSenders));
+    const toggle = el('label', 'use');
     const check = el('input'); check.type = 'checkbox'; check.className = 's-enabled';
-    check.checked = store.enabled !== false;
-    toggle.append(check, '사용');
+    check.checked = store.enabled !== false; check.title = '사용';
+    toggle.append(check, el('span', '', '사용'));
     const remove = el('button', 'link', '삭제');
-    remove.addEventListener('click', () => card.remove());
-    foot.append(toggle, remove);
-    card.append(name, skt, lgu, foot);
-    return card;
+    remove.addEventListener('click', () => row.remove());
+    row.append(name, skt, lgu, toggle, remove);
+    return row;
   }
   function ruleRow(rule = {}) {
     const card = el('div', 'card rule');
