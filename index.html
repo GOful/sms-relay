@@ -86,19 +86,21 @@
     <p class="hint">
       여기서 저장하면 폰 앱이 다음 문자부터 바로 적용합니다.
     </p>
-    <h2>발신번호</h2>
+    <h2>접점</h2>
     <p class="hint">
+      SKT는 문자 본문의 아이디로, LG U+는 발신번호로 접점을 구분합니다.
+      한 접점에 여러 개면 쉼표로 나눠 적습니다. 해당 없는 칸은 비워두세요.
+    </p>
+    <div id="stores"></div>
+    <button id="add-store">접점 추가</button>
+    <h2>기타 발신번호</h2>
+    <p class="hint">
+      접점에 해당하지 않는 문자를 발신번호로 받습니다. 접점에 등록되지 않은 SKT 아이디도
+      여기의 규칙(발신번호 15998215)으로 잡혀 아이디 그대로 표시됩니다.
       인증번호 정규식을 비우면 "인증번호" 뒤의 숫자를 찾습니다.
-      아이디 정규식을 넣으면 본문에서 아이디를 뽑아 아래 접점 목록의 이름으로 표시합니다.
     </p>
     <div id="rules"></div>
     <button id="add-rule">번호 추가</button>
-    <h2>접점 목록</h2>
-    <p class="hint">
-      한 줄에 하나씩 "아이디 접점이름" 으로 적습니다. 엑셀에서 두 칸을 복사해 붙여넣어도 됩니다.
-      목록에 없는 아이디는 아이디 그대로 표시됩니다.
-    </p>
-    <textarea id="ids" rows="10" spellcheck="false" placeholder="PE12345678 상도&#10;PE87654321 신도림"></textarea>
     <div class="row">
       <button id="save-rules" class="primary">저장</button>
     </div>
@@ -250,6 +252,29 @@
   }
 
   // ---------- 매핑 ----------
+  function textField(cls, placeholder, value) {
+    const input = el('input');
+    input.type = 'text'; input.className = cls; input.placeholder = placeholder;
+    input.value = value || ''; input.autocomplete = 'off'; input.spellcheck = false;
+    return input;
+  }
+  function storeRow(store = {}) {
+    const card = el('div', 'card rule');
+    const list = (v) => (Array.isArray(v) ? v.join(', ') : '');
+    const name = textField('s-name wide', '접점 이름 (예: 상도)', store.name);
+    const skt = textField('s-skt wide', 'SKT 아이디 (예: PE12345678)', list(store.sktIds));
+    const lgu = textField('s-lgu wide', 'LG U+ 발신번호 (예: 010-1234-5678)', list(store.lguSenders));
+    const foot = el('div', 'foot');
+    const toggle = el('label');
+    const check = el('input'); check.type = 'checkbox'; check.className = 's-enabled';
+    check.checked = store.enabled !== false;
+    toggle.append(check, '사용');
+    const remove = el('button', 'link', '삭제');
+    remove.addEventListener('click', () => card.remove());
+    foot.append(toggle, remove);
+    card.append(name, skt, lgu, foot);
+    return card;
+  }
   function ruleRow(rule = {}) {
     const card = el('div', 'card rule');
     const field = (cls, placeholder, value) => {
@@ -278,7 +303,7 @@
     try {
       const res = await gh('config.json');
       let rules = [];
-      let ids = {};
+      let stores = [];
       if (res.status === 404) {
         const probe = await gh('');
         if (!probe.ok) { setStatus(explain(probe.status), true); return; }
@@ -290,12 +315,12 @@
         rulesSha = file.sha;
         const data = JSON.parse(decode(file.content));
         rules = Array.isArray(data.rules) ? data.rules : [];
-        ids = data.ids && typeof data.ids === 'object' ? data.ids : {};
+        stores = Array.isArray(data.stores) ? data.stores : [];
       }
       $('rules').replaceChildren(...rules.map(ruleRow));
-      $('ids').value = Object.entries(ids).map(([id, name]) => `${id} ${name}`).join('\n');
+      $('stores').replaceChildren(...stores.map(storeRow));
       rulesLoaded = true;
-      setStatus(rules.length ? '' : '등록된 번호가 없습니다. "번호 추가"로 시작하세요.');
+      setStatus(stores.length || rules.length ? '' : '등록된 항목이 없습니다. "접점 추가"로 시작하세요.');
     } catch (e) {
       setStatus('네트워크 오류: ' + e.message, true);
     }
@@ -321,17 +346,25 @@
       if (!rule.label) rule.label = rule.sender;
       rules.push(rule);
     }
-    const ids = {};
-    for (const raw of $('ids').value.split('\n')) {
-      const line = raw.trim();
-      if (!line) continue;
-      const m = line.match(/^(\S+?)[\s,]+(.+)$/);
-      if (!m) { setStatus(`접점 목록 형식이 맞지 않습니다: ${line}`, true); return; }
-      ids[m[1]] = m[2].trim();
+    const stores = [];
+    const seenIds = new Set();
+    for (const card of $('stores').children) {
+      const store = {
+        name: card.querySelector('.s-name').value.trim(),
+        sktIds: card.querySelector('.s-skt').value.split(/[\s,]+/).filter(Boolean),
+        lguSenders: card.querySelector('.s-lgu').value.split(',').map((v) => v.trim()).filter(Boolean),
+        enabled: card.querySelector('.s-enabled').checked,
+      };
+      if (!store.name) { setStatus('이름이 비어 있는 접점이 있습니다.', true); return; }
+      for (const id of store.sktIds) {
+        if (seenIds.has(id)) { setStatus(`SKT 아이디가 중복됩니다: ${id}`, true); return; }
+        seenIds.add(id);
+      }
+      stores.push(store);
     }
     setStatus('저장 중...');
     try {
-      const body = { message: 'config 수정', content: encode(JSON.stringify({ rules, ids }, null, 2)) };
+      const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, rules }, null, 2)) };
       if (rulesSha) body.sha = rulesSha;
       const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!res.ok) { setStatus(explain(res.status), true); return; }
@@ -366,6 +399,7 @@
   $('tab-codes').addEventListener('click', () => guarded('codes'));
   $('tab-rules').addEventListener('click', () => guarded('rules'));
   $('tab-setup').addEventListener('click', () => show('setup'));
+  $('add-store').addEventListener('click', () => $('stores').append(storeRow()));
   $('add-rule').addEventListener('click', () => $('rules').append(ruleRow()));
   $('save-rules').addEventListener('click', saveRules);
   $('save-setup').addEventListener('click', () => {
