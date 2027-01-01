@@ -43,6 +43,10 @@
   .code-card.old { opacity: .55; }
   .code-card .info { flex: 1; min-width: 0; }
   .code-card .label { font-weight: 600; }
+  .code-card .label { font-size: 17px; }
+  .code-card .carrier { font-weight: 700; color: var(--accent); }
+  .code-card .carrier.skt { color: #f0483e; }
+  .code-card .carrier.lgu { color: #e5399b; }
   .code-card .meta { color: var(--muted); font-size: 13px; }
   .code-card .code {
     font: 700 28px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px;
@@ -277,11 +281,16 @@
       const age = Date.now() - Number(c.ts);
       const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
       const info = el('div', 'info');
-      // 접점 이름이 있으면 그것을, 없으면 아이디를, 둘 다 없으면 발신번호 이름을 크게 보여준다
+      // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
       const title = c.place || c.id || c.label || '';
-      const sub = [c.place || c.id ? c.label : '', c.place ? c.id : '',
-        ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
-      info.append(el('div', 'label', String(title)), el('div', 'meta', sub));
+      const carrier = c.place || c.id ? String(c.label || '').replace('LG U+', 'LGU+') : '';
+      const sub = [c.place ? c.id : '', ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
+      const head = el('div', 'label', String(title));
+      if (carrier) {
+        const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
+        head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
+      }
+      info.append(head, el('div', 'meta', sub));
       const copy = el('button', '', '복사');
       copy.addEventListener('click', async () => {
         try {
