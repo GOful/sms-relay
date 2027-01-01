@@ -99,7 +99,7 @@
     background: var(--panel); margin-bottom: 8px;
   }
   .store-head, .store-row {
-    display: grid; grid-template-columns: 1fr .8fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
+    display: grid; grid-template-columns: 30px 1fr .8fr 1.3fr 1.3fr 48px 52px; align-items: stretch;
   }
   .store-head span {
     padding: 7px 10px; font-size: 11px; font-weight: 600; color: var(--muted);
@@ -114,6 +114,14 @@
     border: 0; border-right: 1px solid var(--line); border-radius: 0;
     background: transparent; padding: 8px 10px;
   }
+  /* 줄 왼쪽 손잡이를 잡고 끌어서 순서를 바꾼다 */
+  .store-row .grip {
+    display: flex; align-items: center; justify-content: center; color: var(--muted);
+    cursor: grab; touch-action: none; user-select: none; font-size: 15px;
+  }
+  .store-row .grip:hover { color: var(--accent); }
+  .store-row.dragging { background: rgba(230, 186, 102, .13); box-shadow: inset 0 0 0 1px var(--accent); }
+  body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
   .store-row .use { margin: 0; display: flex; align-items: center; justify-content: center; }
   .store-row .use span { display: none; }
   .store-row button.link { border-radius: 0; }
@@ -125,7 +133,7 @@
     .store-table { border: 0; background: none; overflow: visible; }
     .store-head { display: none; }
     .store-row {
-      grid-template-columns: 1fr auto; gap: 6px; background: var(--panel);
+      grid-template-columns: auto 1fr auto; gap: 6px; background: var(--panel);
       border: 1px solid var(--line); border-radius: 2px; padding: 10px; margin-bottom: 8px;
     }
     .store-row > * { border-right: 0; }
@@ -133,6 +141,9 @@
       grid-column: 1 / -1; background: var(--well);
       border: 1px solid var(--line-strong); border-radius: 2px;
     }
+    /* 입력칸을 위에 쌓고, 손잡이·사용·삭제는 맨 아래 한 줄에 둔다 */
+    .store-row .grip, .store-row .use, .store-row button.link { order: 1; }
+    .store-row .grip { padding: 0 6px; font-size: 18px; }
     .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 13px; }
     .store-row .use span { display: inline; }
   }
@@ -170,11 +181,11 @@
     <p class="hint">
       SKT는 문자 본문의 아이디로, LG U+는 발신번호로 접점을 구분합니다.
       한 줄이 접점 하나입니다. 한 접점에 여러 개면 쉼표로 나눠 적고, 해당 없는 칸은 비워두세요.
-      엑셀에서 여러 칸을 복사해 표에 붙여넣을 수 있습니다.
+      엑셀에서 여러 칸을 복사해 표에 붙여넣을 수 있고, 줄 왼쪽 손잡이를 끌어 순서를 바꿀 수 있습니다.
     </p>
     <div class="store-table">
       <div class="store-head">
-        <span>접점</span><span>코드</span><span>SKT (ID)</span><span>LG U+ (발신번호)</span><span>사용</span><span></span>
+        <span></span><span>접점</span><span>코드</span><span>SKT (ID)</span><span>LG U+ (발신번호)</span><span>사용</span><span></span>
       </div>
       <div id="stores"></div>
     </div>
@@ -349,8 +360,38 @@
     input.value = value || ''; input.autocomplete = 'off'; input.spellcheck = false;
     return input;
   }
+  // 끄는 동안 포인터 위치에 맞춰 줄을 바로바로 옮긴다. 마우스와 터치 모두 포인터 이벤트로 처리한다.
+  function startDrag(event, row) {
+    event.preventDefault();
+    const list = $('stores');
+    row.classList.add('dragging');
+    document.body.classList.add('dragging');
+    const move = (ev) => {
+      let before = null;
+      for (const other of list.children) {
+        if (other === row) continue;
+        const box = other.getBoundingClientRect();
+        if (ev.clientY < box.top + box.height / 2) { before = other; break; }
+      }
+      const alreadyThere = before ? row.nextElementSibling === before : list.lastElementChild === row;
+      if (!alreadyThere) list.insertBefore(row, before);
+    };
+    const stop = () => {
+      row.classList.remove('dragging');
+      document.body.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
   function storeRow(store = {}) {
     const row = el('div', 'store-row');
+    const grip = el('span', 'grip', '\u2807');
+    grip.title = '끌어서 순서 바꾸기';
+    grip.addEventListener('pointerdown', (event) => startDrag(event, row));
     const list = (v) => (Array.isArray(v) ? v.join(', ') : '');
     const name = textField('s-name', '접점', store.name);
     const code = textField('s-code', '코드', store.code);
@@ -362,7 +403,7 @@
     toggle.append(check, el('span', '', '사용'));
     const remove = el('button', 'link', '삭제');
     remove.addEventListener('click', () => row.remove());
-    row.append(name, code, skt, lgu, toggle, remove);
+    row.append(grip, name, code, skt, lgu, toggle, remove);
     return row;
   }
   function ruleRow(rule = {}) {
