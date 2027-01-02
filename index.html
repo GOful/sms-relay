@@ -238,8 +238,8 @@
     </div>
     <h2>KT 문자</h2>
     <p class="hint">
-      본문에 <b>K-note</b>가 들어 있는 문자는 KT 문자로 보고, 조회에 회색 <b>사용안함 (KT)</b>로 표시합니다.
-      아래를 체크하면 KT 문자는 아예 올리지 않고 조회에도 나오지 않습니다.
+      체크하면 본문에 <b>K-note</b>가 들어 있는 문자를 KT 문자로 보고, 조회에 회색 <b>사용안함 (KT)</b>로 표시합니다.
+      체크하지 않으면 KT 문자도 다른 문자와 똑같이 접점 표 기준으로 처리됩니다.
     </p>
     <div class="card">
       <label class="check" style="margin:0"><input type="checkbox" id="kt-ignore"> KT 무시</label>
@@ -378,8 +378,8 @@
   // 그래서 조회에서 지정하면 바로 그 접점으로 보이고, 매핑에서 지우면 다시 미지정이 된다.
   // 폰 앱과 같은 기준이다: SKT는 아이디, LG U+는 발신번호.
   function resolveStore(c) {
-    // KT 문자는 쓰지 않는 문자다. 접점 매핑보다 먼저 본다.
-    if (c.label === 'KT' || KT_RE.test(String(c.body || ''))) return { ...c, place: '사용안함', label: 'KT', kt: true, unassigned: false };
+    // "KT 무시"를 켰으면 KT 문자는 쓰지 않는 문자로 표시한다. 접점 매핑보다 먼저 본다.
+    if (ktIgnore && (c.label === 'KT' || KT_RE.test(String(c.body || '')))) return { ...c, place: '사용안함', label: 'KT', kt: true, unassigned: false };
     // 매핑을 아직 못 읽었으면 올라온 그대로 보여준다. 접점과 상관없는 카드(테스트 전송 등)도 그대로.
     if (!configLoaded || !(c.place || c.test)) return { ...c, unassigned: Boolean(c.test && !c.place) };
     const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
@@ -426,7 +426,6 @@
     }
     for (const raw of codes) {
       const c = resolveStore(raw);
-      if (c.kt && ktIgnore) continue;
       const age = Date.now() - Number(c.ts);
       const card = el('div', 'card code-card' + (c.kt || age > OLD_MS ? ' old' : age < FRESH_MS ? ' fresh' : ''));
       // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
