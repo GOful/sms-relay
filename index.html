@@ -437,7 +437,8 @@
       if (c.code) card.append(head, el('div', 'code', String(c.code)), copy, meta);
       else card.append(head, el('div', 'code none', '인증번호 없음'), meta);
       if (c.body) card.append(el('div', 'body', String(c.body)));
-      if (c.test && !c.place) {
+      // 접점 지정 칸은 수집 모드가 켜져 있을 때만 보여준다
+      if (testMode && c.test && !c.place) {
         const form = assignForm(c);
         if (form) card.append(form);
       }
