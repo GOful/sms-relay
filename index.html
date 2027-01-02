@@ -47,7 +47,11 @@
   }
   nav button:hover { background: rgba(255, 255, 255, .05); color: var(--dim); }
   nav button.on { color: var(--accent); border-bottom-color: var(--accent); background: rgba(230, 186, 102, .07); }
-  main > section, #status { margin-left: 18px; margin-right: 18px; }
+  main > section, #status, #test-banner { margin-left: 18px; margin-right: 18px; }
+  #test-banner {
+    margin-bottom: 10px; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #fabf4d;
+    background: rgba(250, 191, 77, .1); border: 1px solid rgba(250, 191, 77, .45); border-radius: 2px;
+  }
   button {
     font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--panel-alt);
     border: 1px solid var(--line-strong); border-radius: 2px; padding: 7px 14px; cursor: pointer;
@@ -135,7 +139,7 @@
   @media (max-width: 560px) {
     /* 좁은 화면에서는 창 테두리를 없애고, 접점마다 묶어서 세로로 보여준다 */
     main { margin: 0; border: 0; border-radius: 0; min-height: 100vh; }
-    main > section, #status { margin-left: 12px; margin-right: 12px; }
+    main > section, #status, #test-banner { margin-left: 12px; margin-right: 12px; }
     nav button { padding: 0 12px; }
     .store-table { border: 0; background: none; overflow: visible; }
     .store-head { display: none; }
@@ -175,6 +179,7 @@
   </header>
   <div id="status"></div>
 
+  <div id="test-banner" hidden>테스트 모드가 켜져 있습니다. 업무폰에 오는 모든 문자의 본문이 올라옵니다.</div>
   <section id="view-codes"></section>
 
   <section id="view-rules" hidden>
@@ -196,12 +201,11 @@
     <button id="add-store">+ 행 추가</button>
     <h2>테스트 모드</h2>
     <p class="hint">
-      여기 적은 번호에서 오는 문자는 모두 조회에 표시되고, 인증번호 아래에 본문 전체가 함께 나옵니다.
-      접점 표에 맞는 문자면 접점도 같이 표시됩니다. 번호가 여러 개면 쉼표로 나눠 적습니다.
+      켜면 업무폰에 오는 <b>모든 문자</b>가 조회에 표시되고, 인증번호 아래에 본문 전체가 함께 나옵니다.
+      접점 표에 맞는 문자는 접점도 같이 표시됩니다. 개인 문자까지 전부 올라오므로 확인이 끝나면 꼭 끄세요.
     </p>
     <div class="card">
-      <label class="check"><input type="checkbox" id="test-on"> 테스트 모드 사용</label>
-      <input type="text" id="test-senders" placeholder="테스트 발신번호 (예: 010-1234-5678)" autocomplete="off" spellcheck="false">
+      <label class="check" style="margin:0"><input type="checkbox" id="test-on"> 테스트 모드 사용</label>
     </div>
     <div class="row">
       <button id="save-rules" class="primary">저장</button>
@@ -239,6 +243,7 @@
   let codesEtag = null;
   let rulesSha = null;
   let rulesLoaded = false;
+  let testMode = false;
   let timer = null;
   let current = 'codes';
 
@@ -308,6 +313,17 @@
       setStatus('네트워크 오류: ' + e.message, true);
     }
   }
+  // 조회 화면에 경고 띠를 띄우려고 테스트 모드가 켜져 있는지만 확인한다
+  async function checkTestMode() {
+    try {
+      const res = await gh('config.json');
+      if (res.ok) {
+        const data = JSON.parse(decode((await res.json()).content));
+        testMode = Boolean(data.test && data.test.enabled === true);
+      }
+    } catch { /* 확인 실패 시 이전 상태를 유지한다 */ }
+    $('test-banner').hidden = !(testMode && current === 'codes');
+  }
   const clock = (ts) => new Date(ts).toLocaleTimeString('ko-KR', { hour12: false });
   function ago(ts) {
     const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -336,7 +352,8 @@
       // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
       const title = c.place || c.id || c.label || '';
       const carrier = c.place || c.id ? String(c.label || '').replace('LG U+', 'LGU+') : '';
-      const sub = [c.place ? c.id : '', ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
+      const sub = [c.place ? c.id : '', c.test && c.sender ? `발신 ${c.sender}` : '',
+        ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
       const head = el('div', 'label', String(title));
       if (carrier) {
         const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
@@ -419,7 +436,7 @@
     try {
       const res = await gh('config.json');
       let stores = [];
-      let test = { enabled: false, senders: [] };
+      let testOn = false;
       if (res.status === 404) {
         const probe = await gh('');
         if (!probe.ok) { setStatus(explain(probe.status), true); return; }
@@ -431,12 +448,9 @@
         rulesSha = file.sha;
         const data = JSON.parse(decode(file.content));
         stores = Array.isArray(data.stores) ? data.stores : [];
-        if (data.test && Array.isArray(data.test.senders)) {
-          test = { enabled: data.test.enabled === true, senders: data.test.senders };
-        }
+        testOn = Boolean(data.test && data.test.enabled === true);
       }
-      $('test-on').checked = test.enabled;
-      $('test-senders').value = test.senders.join(', ');
+      $('test-on').checked = testOn;
       $('stores').replaceChildren(...stores.map(storeRow));
       if (!stores.length) $('stores').append(storeRow());
       rulesLoaded = true;
@@ -465,13 +479,7 @@
       }
       stores.push(store);
     }
-    const test = {
-      enabled: $('test-on').checked,
-      senders: $('test-senders').value.split(',').map((v) => v.trim()).filter(Boolean),
-    };
-    if (test.enabled && !test.senders.length) {
-      setStatus('테스트 모드를 켜려면 테스트 발신번호를 입력하세요.', true); return;
-    }
+    const test = { enabled: $('test-on').checked };
     setStatus('저장 중...');
     try {
       const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, test }, null, 2)) };
@@ -479,6 +487,7 @@
       const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!res.ok) { setStatus(explain(res.status), true); return; }
       rulesSha = (await res.json()).content.sha;
+      testMode = test.enabled;
       setStatus(`저장했습니다 (${clock(Date.now())})`);
     } catch (e) {
       setStatus('네트워크 오류: ' + e.message, true);
@@ -493,7 +502,8 @@
       $('tab-' + v).classList.toggle('on', v === name);
     }
     setStatus('');
-    if (name === 'codes') { renderCodes(); poll(); }
+    $('test-banner').hidden = !(testMode && name === 'codes');
+    if (name === 'codes') { renderCodes(); poll(); checkTestMode(); }
     if (name === 'rules') loadRules();
     if (name === 'setup') {
       $('owner').value = setup.owner || '';
