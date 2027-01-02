@@ -363,10 +363,14 @@
     if (c.place || !c.test) return c;
     const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
     const body = String(c.body || '');
-    for (const st of storeList) {
-      if (st.enabled === false) continue;
+    const active = storeList.filter((st) => st.enabled !== false);
+    // 1순위: 본문의 SKT 아이디. 모든 접점을 먼저 본다.
+    for (const st of active) {
       const id = (st.sktIds || []).find((v) => v && body.includes(v));
       if (id) return { ...c, place: st.name, label: 'SKT', id };
+    }
+    // 2순위: 아이디가 안 맞을 때만 발신번호로 LG U+ 접점을 찾는다.
+    for (const st of active) {
       if (c.sender && (st.lguSenders || []).some((v) => v && digits(v) === digits(c.sender))) {
         return { ...c, place: st.name, label: 'LG U+' };
       }
@@ -410,7 +414,6 @@
         const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
         head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
       }
-      if (c.test) head.append(' ', el('span', 'carrier test', '[수집]'));
       // 오른쪽 끝: 윗줄은 받은 시각, 아랫줄은 아이디와 발신번호
       const meta = el('div', 'meta');
       meta.append(el('div', 'when', `${ago(Number(c.ts))} · ${clock(Number(c.ts))}`));
