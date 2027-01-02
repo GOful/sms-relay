@@ -253,6 +253,7 @@
   let rulesLoaded = false;
   let testMode = false;
   let storeNames = [];
+  let storeList = [];
   let timer = null;
   let current = 'codes';
 
@@ -329,13 +330,31 @@
       if (res.ok) {
         const data = JSON.parse(decode((await res.json()).content));
         testMode = Boolean(data.test && data.test.enabled === true);
-        storeNames = (Array.isArray(data.stores) ? data.stores : []).map((st) => st.name).filter(Boolean);
+        storeList = Array.isArray(data.stores) ? data.stores : [];
+        storeNames = storeList.map((st) => st.name).filter(Boolean);
         $('store-names').replaceChildren(...storeNames.map((name) => {
           const option = el('option'); option.value = name; return option;
         }));
       }
     } catch { /* 확인 실패 시 이전 상태를 유지한다 */ }
     $('test-banner').hidden = !(testMode && current === 'codes');
+    if (current === 'codes') renderCodes();
+  }
+  // 미지정으로 올라온 문자라도, 그 뒤에 접점을 지정했으면 지정된 접점의 문자처럼 보여준다.
+  // 폰 앱과 같은 기준이다: SKT는 본문에 든 아이디, LG U+는 발신번호.
+  function resolveStore(c) {
+    if (c.place || !c.test) return c;
+    const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
+    const body = String(c.body || '');
+    for (const st of storeList) {
+      if (st.enabled === false) continue;
+      const id = (st.sktIds || []).find((v) => v && body.includes(v));
+      if (id) return { ...c, place: st.name, label: 'SKT', id };
+      if (c.sender && (st.lguSenders || []).some((v) => v && digits(v) === digits(c.sender))) {
+        return { ...c, place: st.name, label: 'LG U+' };
+      }
+    }
+    return c;
   }
   const clock = (ts) => new Date(ts).toLocaleTimeString('ko-KR', { hour12: false });
   function ago(ts) {
@@ -361,7 +380,8 @@
       root.append(el('div', 'empty', '아직 받은 인증번호가 없습니다'));
       return;
     }
-    for (const c of codes) {
+    for (const raw of codes) {
+      const c = resolveStore(raw);
       const age = Date.now() - Number(c.ts);
       const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
       const info = el('div', 'info');
@@ -665,6 +685,8 @@
 
   guarded('codes');
   timer = setInterval(poll, POLL_MS);
+  // 다른 사람이 접점을 지정하거나 수집 모드를 바꾼 것도 따라가도록 매핑을 가끔 다시 읽는다
+  setInterval(() => { if (isReady() && !document.hidden && current === 'codes') checkTestMode(); }, 30000);
 })();
 </script>
 </body>
