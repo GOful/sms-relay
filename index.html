@@ -76,27 +76,8 @@
   .code-card .carrier.test { color: var(--success); }
   .code-card .assign { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
   .code-card .assign input { flex: 1 1 160px; width: auto; }
-  .code-card .assign select {
-    flex: 1 1 200px; font: inherit; color: var(--text); background: var(--well);
-    border: 1px solid var(--line-strong); border-radius: 2px; padding: 7px 8px;
-  }
-  .code-card .code.none { font-size: 14px; letter-spacing: 0; color: var(--muted); text-shadow: none; }
-  /* 방금 온 코드는 금색 빛이 줄을 따라 옅어지게 한다 */
-  .code-card.fresh {
-    border-left-color: var(--accent);
-    background: linear-gradient(90deg, rgba(230, 186, 102, .15) 0%, rgba(230, 186, 102, 0) 75%) var(--panel);
-  }
-  .code-card.old { opacity: .5; }
-  .code-card .info { flex: 1; min-width: 0; }
-  .code-card .label { font-size: 15px; font-weight: 600; }
-  .code-card .carrier { font-weight: 700; color: var(--accent); }
-  .code-card .carrier.skt { color: var(--skt); }
-  .code-card .carrier.lgu { color: var(--lgu); }
-  .code-card .meta { color: var(--muted); font-size: 12px; }
-  .code-card .code {
-    font: 600 27px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px; color: var(--text);
-  }
-  .code-card.fresh .code { color: var(--accent); text-shadow: 0 0 12px rgba(230, 186, 102, .3); }
+  .code-card .assign .picks { flex: 2 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .code-card .assign .picks label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 13px; }
   .empty { color: var(--muted); text-align: center; padding: 36px 0; }
   label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
   input[type=text], input[type=password] {
@@ -355,7 +336,7 @@
     const root = $('view-codes');
     // 접점 지정 칸에 입력하는 중에는 카드를 다시 그리지 않는다 (입력하던 내용이 지워지므로)
     const active = document.activeElement;
-    if (active && root.contains(active) && /^(INPUT|SELECT)$/.test(active.tagName)) return;
+    if (active && root.contains(active) && active.tagName === 'INPUT' && active.type === 'text') return;
     root.replaceChildren();
     if (!codes.length) {
       root.append(el('div', 'empty', '아직 받은 인증번호가 없습니다'));
@@ -412,23 +393,31 @@
     const name = el('input');
     name.type = 'text'; name.placeholder = '접점 (기존 선택 또는 새 이름)';
     name.setAttribute('list', 'store-names'); name.autocomplete = 'off';
-    const pick = el('select');
-    choices.forEach((choice, i) => {
-      const option = el('option', '', choice.text); option.value = String(i); pick.append(option);
+    // 등록할 값을 체크로 고른다. 여러 개를 체크하면 한 번에 같이 등록된다.
+    const picks = el('div', 'picks');
+    const boxes = choices.map((choice) => {
+      const label = el('label');
+      const box = el('input'); box.type = 'checkbox';
+      box.checked = choice.kind === 'skt' || !ids.length; // 아이디가 있으면 아이디만 기본 선택
+      label.append(box, choice.text);
+      picks.append(label);
+      return box;
     });
     const button = el('button', '', '접점 지정');
     button.addEventListener('click', async () => {
       const store = name.value.trim();
+      const chosen = choices.filter((_, i) => boxes[i].checked);
       if (!store) { setStatus('지정할 접점 이름을 입력하세요.', true); name.focus(); return; }
+      if (!chosen.length) { setStatus('등록할 값을 하나 이상 체크하세요.', true); return; }
       button.disabled = true;
-      const done = await assignStore(store, choices[Number(pick.value)]);
+      const done = await assignStore(store, chosen);
       button.disabled = false;
       if (done) { name.value = ''; button.textContent = '지정됨'; button.blur(); }
     });
-    form.append(name, pick, button);
+    form.append(name, picks, button);
     return form;
   }
-  async function assignStore(storeName, choice) {
+  async function assignStore(storeName, chosen) {
     setStatus('접점 지정 중...');
     try {
       const res = await gh('config.json');
@@ -441,17 +430,26 @@
         data = JSON.parse(decode(file.content));
       }
       const stores = Array.isArray(data.stores) ? data.stores : [];
-      const key = choice.kind === 'skt' ? 'sktIds' : 'lguSenders';
       const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
-      const same = (v) => (choice.kind === 'skt' ? v === choice.value : digits(v) === digits(choice.value));
-      const owner = stores.find((st) => (st[key] || []).some(same));
-      if (owner) { setStatus(`이미 "${owner.name}" 접점에 등록되어 있습니다.`, true); return false; }
       let store = stores.find((st) => st.name === storeName);
       if (!store) {
         store = { name: storeName, code: '', sktIds: [], lguSenders: [], enabled: true };
         stores.push(store);
       }
-      store[key] = [...(store[key] || []), choice.value];
+      const added = [];
+      for (const choice of chosen) {
+        const key = choice.kind === 'skt' ? 'sktIds' : 'lguSenders';
+        const same = (v) => (choice.kind === 'skt' ? v === choice.value : digits(v) === digits(choice.value));
+        const owner = stores.find((st) => (st[key] || []).some(same));
+        if (owner === store) continue; // 이미 이 접점에 있으면 건너뛴다
+        if (owner) {
+          setStatus(`${choice.text} 은(는) 이미 "${owner.name}" 접점에 등록되어 있습니다.`, true);
+          return false;
+        }
+        store[key] = [...(store[key] || []), choice.value];
+        added.push(choice.text);
+      }
+      if (!added.length) { setStatus(`이미 "${storeName}" 접점에 모두 등록되어 있습니다.`); return true; }
       const body = {
         message: 'config 수정',
         content: encode(JSON.stringify({ ...data, stores }, null, 2)),
@@ -460,7 +458,7 @@
       const put = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!put.ok) { setStatus(explain(put.status), true); return false; }
       rulesLoaded = false; rulesSha = null;
-      setStatus(`"${storeName}" 접점에 ${choice.text} 을(를) 등록했습니다. 다음 문자부터 적용됩니다.`);
+      setStatus(`"${storeName}" 접점에 등록했습니다: ${added.join(', ')}. 다음 문자부터 적용됩니다.`);
       checkTestMode();
       return true;
     } catch (e) {
