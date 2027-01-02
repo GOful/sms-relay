@@ -101,6 +101,7 @@
   .code-card .carrier { font-weight: 700; color: var(--accent); }
   .code-card .carrier.skt { color: var(--skt); }
   .code-card .carrier.lgu { color: var(--lgu); }
+  .code-card .carrier.kt { color: var(--muted); }
   .code-card .carrier.test { color: var(--success); }
   .code-card .meta { color: var(--muted); font-size: 12px; line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
   .code-card .meta .when { color: var(--dim); }
@@ -235,6 +236,14 @@
     <div class="card">
       <label class="check" style="margin:0"><input type="checkbox" id="test-on"> 수집 모드 사용</label>
     </div>
+    <h2>KT 문자</h2>
+    <p class="hint">
+      본문에 <b>K-note</b>가 들어 있는 문자는 KT 문자로 보고, 조회에 회색 <b>사용안함 (KT)</b>로 표시합니다.
+      아래를 체크하면 KT 문자는 아예 올리지 않고 조회에도 나오지 않습니다.
+    </p>
+    <div class="card">
+      <label class="check" style="margin:0"><input type="checkbox" id="kt-ignore"> KT 무시</label>
+    </div>
     <div class="row">
       <button id="save-rules" class="primary">저장</button>
     </div>
@@ -275,6 +284,8 @@
   let storeNames = [];
   let storeList = [];
   let configLoaded = false;
+  let ktIgnore = false;
+  const KT_RE = /k[-\s]?note/i; // 폰 앱과 같은 기준
   let timer = null;
   let current = 'codes';
 
@@ -353,6 +364,7 @@
         testMode = Boolean(data.test && data.test.enabled === true);
         storeList = Array.isArray(data.stores) ? data.stores : [];
         configLoaded = true;
+        ktIgnore = Boolean(data.kt && data.kt.ignore === true);
         storeNames = storeList.map((st) => st.name).filter(Boolean);
         $('store-names').replaceChildren(...storeNames.map((name) => {
           const option = el('option'); option.value = name; return option;
@@ -366,6 +378,8 @@
   // 그래서 조회에서 지정하면 바로 그 접점으로 보이고, 매핑에서 지우면 다시 미지정이 된다.
   // 폰 앱과 같은 기준이다: SKT는 아이디, LG U+는 발신번호.
   function resolveStore(c) {
+    // KT 문자는 쓰지 않는 문자다. 접점 매핑보다 먼저 본다.
+    if (c.label === 'KT' || KT_RE.test(String(c.body || ''))) return { ...c, place: '사용안함', label: 'KT', kt: true, unassigned: false };
     // 매핑을 아직 못 읽었으면 올라온 그대로 보여준다. 접점과 상관없는 카드(테스트 전송 등)도 그대로.
     if (!configLoaded || !(c.place || c.test)) return { ...c, unassigned: Boolean(c.test && !c.place) };
     const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
@@ -412,17 +426,18 @@
     }
     for (const raw of codes) {
       const c = resolveStore(raw);
+      if (c.kt && ktIgnore) continue;
       const age = Date.now() - Number(c.ts);
-      const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
+      const card = el('div', 'card code-card' + (c.kt || age > OLD_MS ? ' old' : age < FRESH_MS ? ' fresh' : ''));
       // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
       const unassigned = c.unassigned;
       const title = unassigned ? '미지정' : c.place || c.id || c.label || '';
       const carrier = !unassigned && (c.place || c.id) ? String(c.label || '').replace('LG U+', 'LGU+') : '';
       // 이름 색으로 바로 구분한다: 미지정은 회색, SKT는 하늘색, LG U+는 분홍색
-      const tone = unassigned ? ' none' : carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
+      const tone = unassigned || c.kt ? ' none' : carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
       const head = el('div', 'label' + tone, String(title));
       if (carrier) {
-        const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
+        const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : c.kt ? ' kt' : '';
         head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
       }
       // 오른쪽 끝: 윗줄은 받은 시각, 아랫줄은 아이디와 발신번호
@@ -450,6 +465,7 @@
       }
       root.append(card);
     }
+    if (!root.children.length) root.append(el('div', 'empty', '아직 받은 인증번호가 없습니다'));
   }
 
   // ---------- 조회에서 바로 접점 지정 ----------
@@ -612,6 +628,7 @@
         const data = JSON.parse(decode(file.content));
         stores = Array.isArray(data.stores) ? data.stores : [];
         testOn = Boolean(data.test && data.test.enabled === true);
+        $('kt-ignore').checked = Boolean(data.kt && data.kt.ignore === true);
       }
       $('test-on').checked = testOn;
       $('stores').replaceChildren(...stores.map(storeRow));
@@ -643,14 +660,16 @@
       stores.push(store);
     }
     const test = { enabled: $('test-on').checked };
+    const kt = { ignore: $('kt-ignore').checked };
     setStatus('저장 중...');
     try {
-      const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, test }, null, 2)) };
+      const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, test, kt }, null, 2)) };
       if (rulesSha) body.sha = rulesSha;
       const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!res.ok) { setStatus(explain(res.status), true); return; }
       rulesSha = (await res.json()).content.sha;
       testMode = test.enabled;
+      ktIgnore = kt.ignore;
       setStatus(`저장했습니다 (${clock(Date.now())})`);
     } catch (e) {
       setStatus('네트워크 오류: ' + e.message, true);
