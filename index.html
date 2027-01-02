@@ -68,7 +68,7 @@
     padding: 12px 14px; margin-bottom: 8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   }
   .code-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-left: 2px solid transparent; }
-  /* 테스트 모드 문자는 인증번호 아래에 본문 전체를 보여준다 */
+  /* 수집 모드 문자는 인증번호 아래에 본문 전체를 보여준다 */
   .code-card .body {
     flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; font-weight: 400;
     color: var(--dim); background: var(--well); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px;
@@ -186,7 +186,7 @@
   <div id="status"></div>
 
   <datalist id="store-names"></datalist>
-  <div id="test-banner" hidden>테스트 모드가 켜져 있습니다. 업무폰에 오는 모든 문자의 본문이 올라옵니다.</div>
+  <div id="test-banner" hidden>수집 모드가 켜져 있습니다. 업무폰에 오는 모든 문자의 본문이 올라옵니다.</div>
   <section id="view-codes"></section>
 
   <section id="view-rules" hidden>
@@ -206,14 +206,14 @@
       <div id="stores"></div>
     </div>
     <button id="add-store">+ 행 추가</button>
-    <h2>테스트 모드</h2>
+    <h2>수집 모드</h2>
     <p class="hint">
       켜면 업무폰에 오는 <b>모든 문자</b>가 조회에 표시되고, 인증번호 아래에 본문 전체가 함께 나옵니다.
       접점 표에 맞는 문자는 접점도 같이 표시됩니다. 아직 접점이 없는 문자는 조회 화면에서 바로 접점을 지정할 수 있습니다.
       개인 문자까지 전부 올라오므로 확인이 끝나면 꼭 끄세요.
     </p>
     <div class="card">
-      <label class="check" style="margin:0"><input type="checkbox" id="test-on"> 테스트 모드 사용</label>
+      <label class="check" style="margin:0"><input type="checkbox" id="test-on"> 수집 모드 사용</label>
     </div>
     <div class="row">
       <button id="save-rules" class="primary">저장</button>
@@ -322,7 +322,7 @@
       setStatus('네트워크 오류: ' + e.message, true);
     }
   }
-  // 조회 화면에 경고 띠를 띄우려고 테스트 모드가 켜져 있는지만 확인한다
+  // 조회 화면에 경고 띠를 띄우려고 수집 모드가 켜져 있는지만 확인한다
   async function checkTestMode() {
     try {
       const res = await gh('config.json');
@@ -366,8 +366,9 @@
       const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
       const info = el('div', 'info');
       // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
-      const title = c.place || c.id || c.label || '';
-      const carrier = c.place || c.id ? String(c.label || '').replace('LG U+', 'LGU+') : '';
+      const unassigned = c.test && !c.place;
+      const title = unassigned ? '미지정' : c.place || c.id || c.label || '';
+      const carrier = !unassigned && (c.place || c.id) ? String(c.label || '').replace('LG U+', 'LGU+') : '';
       const sub = [c.place ? c.id : '', c.test && c.sender ? `발신 ${c.sender}` : '',
         ago(Number(c.ts)), clock(Number(c.ts))].filter(Boolean).join(' · ');
       const head = el('div', 'label', String(title));
@@ -375,7 +376,7 @@
         const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
         head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
       }
-      if (c.test) head.append(' ', el('span', 'carrier test', '[TEST]'));
+      if (c.test) head.append(' ', el('span', 'carrier test', '[수집]'));
       info.append(head, el('div', 'meta', sub));
       const copy = el('button', '', '복사');
       copy.addEventListener('click', async () => {
@@ -399,7 +400,7 @@
   }
 
   // ---------- 조회에서 바로 접점 지정 ----------
-  // 테스트 모드로 올라온, 아직 접점이 없는 문자에 붙는 한 줄짜리 입력칸.
+  // 수집 모드로 올라온, 아직 접점이 없는 문자에 붙는 한 줄짜리 입력칸.
   // 본문에서 찾은 아이디(SKT) 또는 발신번호(LG U+)를 고른 접점에 등록한다.
   function assignForm(c) {
     const ids = [...new Set(String(c.body || '').match(/[A-Z]{1,2}\d{8}(?!\d)/g) || [])];
