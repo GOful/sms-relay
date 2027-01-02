@@ -74,6 +74,12 @@
     color: var(--dim); background: var(--well); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px;
   }
   .code-card .carrier.test { color: var(--success); }
+  .code-card .assign { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+  .code-card .assign input { flex: 1 1 160px; width: auto; }
+  .code-card .assign select {
+    flex: 1 1 200px; font: inherit; color: var(--text); background: var(--well);
+    border: 1px solid var(--line-strong); border-radius: 2px; padding: 7px 8px;
+  }
   .code-card .code.none { font-size: 14px; letter-spacing: 0; color: var(--muted); text-shadow: none; }
   /* 방금 온 코드는 금색 빛이 줄을 따라 옅어지게 한다 */
   .code-card.fresh {
@@ -179,6 +185,7 @@
   </header>
   <div id="status"></div>
 
+  <datalist id="store-names"></datalist>
   <div id="test-banner" hidden>테스트 모드가 켜져 있습니다. 업무폰에 오는 모든 문자의 본문이 올라옵니다.</div>
   <section id="view-codes"></section>
 
@@ -202,7 +209,8 @@
     <h2>테스트 모드</h2>
     <p class="hint">
       켜면 업무폰에 오는 <b>모든 문자</b>가 조회에 표시되고, 인증번호 아래에 본문 전체가 함께 나옵니다.
-      접점 표에 맞는 문자는 접점도 같이 표시됩니다. 개인 문자까지 전부 올라오므로 확인이 끝나면 꼭 끄세요.
+      접점 표에 맞는 문자는 접점도 같이 표시됩니다. 아직 접점이 없는 문자는 조회 화면에서 바로 접점을 지정할 수 있습니다.
+      개인 문자까지 전부 올라오므로 확인이 끝나면 꼭 끄세요.
     </p>
     <div class="card">
       <label class="check" style="margin:0"><input type="checkbox" id="test-on"> 테스트 모드 사용</label>
@@ -244,6 +252,7 @@
   let rulesSha = null;
   let rulesLoaded = false;
   let testMode = false;
+  let storeNames = [];
   let timer = null;
   let current = 'codes';
 
@@ -320,6 +329,10 @@
       if (res.ok) {
         const data = JSON.parse(decode((await res.json()).content));
         testMode = Boolean(data.test && data.test.enabled === true);
+        storeNames = (Array.isArray(data.stores) ? data.stores : []).map((st) => st.name).filter(Boolean);
+        $('store-names').replaceChildren(...storeNames.map((name) => {
+          const option = el('option'); option.value = name; return option;
+        }));
       }
     } catch { /* 확인 실패 시 이전 상태를 유지한다 */ }
     $('test-banner').hidden = !(testMode && current === 'codes');
@@ -340,6 +353,9 @@
   }
   function renderCodes() {
     const root = $('view-codes');
+    // 접점 지정 칸에 입력하는 중에는 카드를 다시 그리지 않는다 (입력하던 내용이 지워지므로)
+    const active = document.activeElement;
+    if (active && root.contains(active) && /^(INPUT|SELECT)$/.test(active.tagName)) return;
     root.replaceChildren();
     if (!codes.length) {
       root.append(el('div', 'empty', '아직 받은 인증번호가 없습니다'));
@@ -374,7 +390,82 @@
       if (c.code) card.append(info, el('div', 'code', String(c.code)), copy);
       else card.append(info, el('div', 'code none', '인증번호 없음'));
       if (c.body) card.append(el('div', 'body', String(c.body)));
+      if (c.test && !c.place) {
+        const form = assignForm(c);
+        if (form) card.append(form);
+      }
       root.append(card);
+    }
+  }
+
+  // ---------- 조회에서 바로 접점 지정 ----------
+  // 테스트 모드로 올라온, 아직 접점이 없는 문자에 붙는 한 줄짜리 입력칸.
+  // 본문에서 찾은 아이디(SKT) 또는 발신번호(LG U+)를 고른 접점에 등록한다.
+  function assignForm(c) {
+    const ids = [...new Set(String(c.body || '').match(/[A-Z]{1,2}\d{8}(?!\d)/g) || [])];
+    const choices = ids.map((id) => ({ kind: 'skt', value: id, text: `SKT 아이디 ${id}` }));
+    if (c.sender && c.sender !== '-') {
+      choices.push({ kind: 'lgu', value: String(c.sender), text: `LG U+ 발신번호 ${c.sender}` });
+    }
+    if (!choices.length) return null;
+    const form = el('div', 'assign');
+    const name = el('input');
+    name.type = 'text'; name.placeholder = '접점 (기존 선택 또는 새 이름)';
+    name.setAttribute('list', 'store-names'); name.autocomplete = 'off';
+    const pick = el('select');
+    choices.forEach((choice, i) => {
+      const option = el('option', '', choice.text); option.value = String(i); pick.append(option);
+    });
+    const button = el('button', '', '접점 지정');
+    button.addEventListener('click', async () => {
+      const store = name.value.trim();
+      if (!store) { setStatus('지정할 접점 이름을 입력하세요.', true); name.focus(); return; }
+      button.disabled = true;
+      const done = await assignStore(store, choices[Number(pick.value)]);
+      button.disabled = false;
+      if (done) { name.value = ''; button.textContent = '지정됨'; button.blur(); }
+    });
+    form.append(name, pick, button);
+    return form;
+  }
+  async function assignStore(storeName, choice) {
+    setStatus('접점 지정 중...');
+    try {
+      const res = await gh('config.json');
+      if (!res.ok && res.status !== 404) { setStatus(explain(res.status), true); return false; }
+      let data = {};
+      let sha = null;
+      if (res.ok) {
+        const file = await res.json();
+        sha = file.sha;
+        data = JSON.parse(decode(file.content));
+      }
+      const stores = Array.isArray(data.stores) ? data.stores : [];
+      const key = choice.kind === 'skt' ? 'sktIds' : 'lguSenders';
+      const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
+      const same = (v) => (choice.kind === 'skt' ? v === choice.value : digits(v) === digits(choice.value));
+      const owner = stores.find((st) => (st[key] || []).some(same));
+      if (owner) { setStatus(`이미 "${owner.name}" 접점에 등록되어 있습니다.`, true); return false; }
+      let store = stores.find((st) => st.name === storeName);
+      if (!store) {
+        store = { name: storeName, code: '', sktIds: [], lguSenders: [], enabled: true };
+        stores.push(store);
+      }
+      store[key] = [...(store[key] || []), choice.value];
+      const body = {
+        message: 'config 수정',
+        content: encode(JSON.stringify({ ...data, stores }, null, 2)),
+      };
+      if (sha) body.sha = sha;
+      const put = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
+      if (!put.ok) { setStatus(explain(put.status), true); return false; }
+      rulesLoaded = false; rulesSha = null;
+      setStatus(`"${storeName}" 접점에 ${choice.text} 을(를) 등록했습니다. 다음 문자부터 적용됩니다.`);
+      checkTestMode();
+      return true;
+    } catch (e) {
+      setStatus('네트워크 오류: ' + e.message, true);
+      return false;
     }
   }
 
