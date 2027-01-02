@@ -63,7 +63,14 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 2px;
     padding: 12px 14px; margin-bottom: 8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   }
-  .code-card { display: flex; align-items: center; gap: 12px; border-left: 2px solid transparent; }
+  .code-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-left: 2px solid transparent; }
+  /* 테스트 모드 문자는 인증번호 아래에 본문 전체를 보여준다 */
+  .code-card .body {
+    flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; font-weight: 400;
+    color: var(--dim); background: var(--well); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px;
+  }
+  .code-card .carrier.test { color: var(--success); }
+  .code-card .code.none { font-size: 14px; letter-spacing: 0; color: var(--muted); text-shadow: none; }
   /* 방금 온 코드는 금색 빛이 줄을 따라 옅어지게 한다 */
   .code-card.fresh {
     border-left-color: var(--accent);
@@ -147,10 +154,7 @@
     .store-row .use { justify-content: flex-start; gap: 6px; color: var(--text); font-size: 13px; }
     .store-row .use span { display: inline; }
   }
-  .rule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .rule .wide { grid-column: 1 / -1; }
-  .rule .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-  .rule .foot label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 13px; }
+  label.check { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--text); font-size: 13px; }
   .row { display: flex; gap: 8px; margin-top: 14px; }
   .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
   [hidden] { display: none !important; }
@@ -190,14 +194,15 @@
       <div id="stores"></div>
     </div>
     <button id="add-store">+ 행 추가</button>
-    <h2>기타 발신번호</h2>
+    <h2>테스트 모드</h2>
     <p class="hint">
-      위 접점 표에 해당하지 않는 문자를 발신번호로 받습니다. 이름 칸에 적은 이름으로 조회에 표시됩니다.
-      인증번호 정규식을 비우면 "인증번호" 뒤의 숫자를, 없으면 처음 나오는 4~8자리 숫자를 찾습니다.
-      아이디 정규식은 본문의 아이디를 같이 표시하고 싶을 때만 넣습니다.
+      여기 적은 번호에서 오는 문자는 모두 조회에 표시되고, 인증번호 아래에 본문 전체가 함께 나옵니다.
+      접점 표에 맞는 문자면 접점도 같이 표시됩니다. 번호가 여러 개면 쉼표로 나눠 적습니다.
     </p>
-    <div id="rules"></div>
-    <button id="add-rule">번호 추가</button>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="test-on"> 테스트 모드 사용</label>
+      <input type="text" id="test-senders" placeholder="테스트 발신번호 (예: 010-1234-5678)" autocomplete="off" spellcheck="false">
+    </div>
     <div class="row">
       <button id="save-rules" class="primary">저장</button>
     </div>
@@ -337,6 +342,7 @@
         const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
         head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
       }
+      if (c.test) head.append(' ', el('span', 'carrier test', '[TEST]'));
       info.append(head, el('div', 'meta', sub));
       const copy = el('button', '', '복사');
       copy.addEventListener('click', async () => {
@@ -348,7 +354,9 @@
         }
         setTimeout(() => { copy.textContent = '복사'; }, 1500);
       });
-      card.append(info, el('div', 'code', String(c.code ?? '')), copy);
+      if (c.code) card.append(info, el('div', 'code', String(c.code)), copy);
+      else card.append(info, el('div', 'code none', '인증번호 없음'));
+      if (c.body) card.append(el('div', 'body', String(c.body)));
       root.append(card);
     }
   }
@@ -406,35 +414,12 @@
     row.append(grip, name, code, skt, lgu, toggle, remove);
     return row;
   }
-  function ruleRow(rule = {}) {
-    const card = el('div', 'card rule');
-    const field = (cls, placeholder, value) => {
-      const input = el('input');
-      input.type = 'text'; input.className = cls; input.placeholder = placeholder;
-      input.value = value || ''; input.autocomplete = 'off'; input.spellcheck = false;
-      return input;
-    };
-    const label = field('f-label', '이름 (예: 코스트코)', rule.label);
-    const sender = field('f-sender', '발신번호 (예: 1588-1234)', rule.sender);
-    const regex = field('f-regex wide', '인증번호 정규식 (비우면 자동)', rule.regex);
-    const idRegex = field('f-idregex wide', '아이디 정규식 (선택, 예: PE\\d{8})', rule.idRegex);
-    const foot = el('div', 'foot');
-    const toggle = el('label');
-    const check = el('input'); check.type = 'checkbox'; check.className = 'f-enabled';
-    check.checked = rule.enabled !== false;
-    toggle.append(check, '사용');
-    const remove = el('button', 'link', '삭제');
-    remove.addEventListener('click', () => card.remove());
-    foot.append(toggle, remove);
-    card.append(label, sender, regex, idRegex, foot);
-    return card;
-  }
   async function loadRules() {
     setStatus('매핑 불러오는 중...');
     try {
       const res = await gh('config.json');
-      let rules = [];
       let stores = [];
+      let test = { enabled: false, senders: [] };
       if (res.status === 404) {
         const probe = await gh('');
         if (!probe.ok) { setStatus(explain(probe.status), true); return; }
@@ -445,39 +430,23 @@
         const file = await res.json();
         rulesSha = file.sha;
         const data = JSON.parse(decode(file.content));
-        rules = Array.isArray(data.rules) ? data.rules : [];
         stores = Array.isArray(data.stores) ? data.stores : [];
+        if (data.test && Array.isArray(data.test.senders)) {
+          test = { enabled: data.test.enabled === true, senders: data.test.senders };
+        }
       }
-      $('rules').replaceChildren(...rules.map(ruleRow));
+      $('test-on').checked = test.enabled;
+      $('test-senders').value = test.senders.join(', ');
       $('stores').replaceChildren(...stores.map(storeRow));
       if (!stores.length) $('stores').append(storeRow());
       rulesLoaded = true;
-      setStatus(stores.length || rules.length ? '' : '등록된 항목이 없습니다. 표에 접점을 입력하고 저장하세요.');
+      setStatus(stores.length ? '' : '등록된 접점이 없습니다. 표에 접점을 입력하고 저장하세요.');
     } catch (e) {
       setStatus('네트워크 오류: ' + e.message, true);
     }
   }
   async function saveRules() {
     if (!rulesLoaded) { setStatus('매핑을 먼저 불러와야 합니다.', true); return; }
-    const rules = [];
-    for (const card of $('rules').children) {
-      const rule = {
-        label: card.querySelector('.f-label').value.trim(),
-        sender: card.querySelector('.f-sender').value.trim(),
-        regex: card.querySelector('.f-regex').value.trim(),
-        idRegex: card.querySelector('.f-idregex').value.trim(),
-        enabled: card.querySelector('.f-enabled').checked,
-      };
-      if (!rule.sender) { setStatus('발신번호가 비어 있는 항목이 있습니다.', true); return; }
-      for (const pattern of [rule.regex, rule.idRegex]) {
-        if (!pattern) continue;
-        try { new RegExp(pattern); } catch {
-          setStatus(`정규식이 올바르지 않습니다: ${pattern}`, true); return;
-        }
-      }
-      if (!rule.label) rule.label = rule.sender;
-      rules.push(rule);
-    }
     const stores = [];
     const seenIds = new Set();
     for (const card of $('stores').children) {
@@ -496,9 +465,16 @@
       }
       stores.push(store);
     }
+    const test = {
+      enabled: $('test-on').checked,
+      senders: $('test-senders').value.split(',').map((v) => v.trim()).filter(Boolean),
+    };
+    if (test.enabled && !test.senders.length) {
+      setStatus('테스트 모드를 켜려면 테스트 발신번호를 입력하세요.', true); return;
+    }
     setStatus('저장 중...');
     try {
-      const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, rules }, null, 2)) };
+      const body = { message: 'config 수정', content: encode(JSON.stringify({ stores, test }, null, 2)) };
       if (rulesSha) body.sha = rulesSha;
       const res = await gh('config.json', { method: 'PUT', body: JSON.stringify(body) });
       if (!res.ok) { setStatus(explain(res.status), true); return; }
@@ -551,7 +527,6 @@
     }
   });
   $('add-store').addEventListener('click', () => $('stores').append(storeRow()));
-  $('add-rule').addEventListener('click', () => $('rules').append(ruleRow()));
   $('save-rules').addEventListener('click', saveRules);
   $('save-setup').addEventListener('click', () => {
     setup = {
