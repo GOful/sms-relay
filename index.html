@@ -73,11 +73,30 @@
     flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; font-weight: 400;
     color: var(--dim); background: var(--well); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px;
   }
-  .code-card .carrier.test { color: var(--success); }
   .code-card .assign { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
-  .code-card .assign input { flex: 1 1 160px; width: auto; }
+  .code-card .assign input[type=text] { flex: 1 1 160px; width: auto; }
   .code-card .assign .picks { flex: 2 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
   .code-card .assign .picks label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 13px; }
+  /* 방금 온 코드는 금색 빛이 줄을 따라 옅어지게 한다 */
+  .code-card.fresh {
+    border-left-color: var(--accent);
+    background: linear-gradient(90deg, rgba(230, 186, 102, .15) 0%, rgba(230, 186, 102, 0) 75%) var(--panel);
+  }
+  .code-card.old { opacity: .5; }
+  .code-card .info { flex: 1; min-width: 0; }
+  .code-card .label { font-size: 15px; font-weight: 600; }
+  .code-card .carrier { font-weight: 700; color: var(--accent); }
+  .code-card .carrier.skt { color: var(--skt); }
+  .code-card .carrier.lgu { color: var(--lgu); }
+  .code-card .carrier.test { color: var(--success); }
+  .code-card .meta { color: var(--muted); font-size: 12px; }
+  .code-card .code {
+    font: 600 27px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px; color: var(--text);
+  }
+  .code-card.fresh .code { color: var(--accent); text-shadow: 0 0 12px rgba(230, 186, 102, .3); }
+  .code-card .code.none, .code-card.fresh .code.none {
+    font-family: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); text-shadow: none;
+  }
   .empty { color: var(--muted); text-align: center; padding: 36px 0; }
   label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 4px; }
   input[type=text], input[type=password] {
