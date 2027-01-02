@@ -274,6 +274,7 @@
   let testMode = false;
   let storeNames = [];
   let storeList = [];
+  let configLoaded = false;
   let timer = null;
   let current = 'codes';
 
@@ -351,6 +352,7 @@
         const data = JSON.parse(decode((await res.json()).content));
         testMode = Boolean(data.test && data.test.enabled === true);
         storeList = Array.isArray(data.stores) ? data.stores : [];
+        configLoaded = true;
         storeNames = storeList.map((st) => st.name).filter(Boolean);
         $('store-names').replaceChildren(...storeNames.map((name) => {
           const option = el('option'); option.value = name; return option;
@@ -360,25 +362,27 @@
     $('test-banner').hidden = !(testMode && current === 'codes');
     if (current === 'codes') renderCodes();
   }
-  // 미지정으로 올라온 문자라도, 그 뒤에 접점을 지정했으면 지정된 접점의 문자처럼 보여준다.
-  // 폰 앱과 같은 기준이다: SKT는 본문에 든 아이디, LG U+는 발신번호.
+  // 카드의 접점은 올라올 때 붙은 값이 아니라 "지금 매핑" 기준으로 다시 정한다.
+  // 그래서 조회에서 지정하면 바로 그 접점으로 보이고, 매핑에서 지우면 다시 미지정이 된다.
+  // 폰 앱과 같은 기준이다: SKT는 아이디, LG U+는 발신번호.
   function resolveStore(c) {
-    if (c.place || !c.test) return c;
+    // 매핑을 아직 못 읽었으면 올라온 그대로 보여준다. 접점과 상관없는 카드(테스트 전송 등)도 그대로.
+    if (!configLoaded || !(c.place || c.test)) return { ...c, unassigned: Boolean(c.test && !c.place) };
     const digits = (v) => String(v).replace(/[^0-9]/g, '') || String(v).trim().toLowerCase();
     const body = String(c.body || '');
     const active = storeList.filter((st) => st.enabled !== false);
-    // 1순위: 본문의 SKT 아이디. 모든 접점을 먼저 본다.
+    // 1순위: SKT 아이디. 모든 접점을 먼저 본다.
     for (const st of active) {
-      const id = (st.sktIds || []).find((v) => v && body.includes(v));
-      if (id) return { ...c, place: st.name, label: 'SKT', id };
+      const id = (st.sktIds || []).find((v) => v && (v === c.id || body.includes(v)));
+      if (id) return { ...c, place: st.name, label: 'SKT', id, unassigned: false };
     }
     // 2순위: 아이디가 안 맞을 때만 발신번호로 LG U+ 접점을 찾는다.
     for (const st of active) {
       if (c.sender && (st.lguSenders || []).some((v) => v && digits(v) === digits(c.sender))) {
-        return { ...c, place: st.name, label: 'LG U+' };
+        return { ...c, place: st.name, label: 'LG U+', unassigned: false };
       }
     }
-    return c;
+    return { ...c, place: '', unassigned: true };
   }
   const clock = (ts) => new Date(ts).toLocaleTimeString('ko-KR', { hour12: false });
   function ago(ts) {
@@ -409,7 +413,7 @@
       const age = Date.now() - Number(c.ts);
       const card = el('div', 'card code-card' + (age < FRESH_MS ? ' fresh' : age > OLD_MS ? ' old' : ''));
       // 접점(없으면 아이디)을 크게, 그 옆에 통신사를 (SKT) / (LGU+) 로 강조한다
-      const unassigned = c.test && !c.place;
+      const unassigned = c.unassigned;
       const title = unassigned ? '미지정' : c.place || c.id || c.label || '';
       const carrier = !unassigned && (c.place || c.id) ? String(c.label || '').replace('LG U+', 'LGU+') : '';
       // 이름 색으로 바로 구분한다: 미지정은 회색, SKT는 하늘색, LG U+는 분홍색
@@ -422,7 +426,7 @@
       // 오른쪽 끝: 윗줄은 받은 시각, 아랫줄은 아이디와 발신번호
       const meta = el('div', 'meta');
       meta.append(el('div', 'when', `${ago(Number(c.ts))} · ${clock(Number(c.ts))}`));
-      const detail = [c.place ? c.id : '', c.test && c.sender ? `발신 ${c.sender}` : ''].filter(Boolean).join(' · ');
+      const detail = [c.place || unassigned ? c.id : '', (c.test || unassigned) && c.sender ? `발신 ${c.sender}` : ''].filter(Boolean).join(' · ');
       if (detail) meta.append(el('div', 'detail', detail));
       const copy = el('button', 'copy', '복사');
       copy.addEventListener('click', async () => {
@@ -438,7 +442,7 @@
       else card.append(head, el('div', 'code none', '인증번호 없음'), meta);
       if (c.body) card.append(el('div', 'body', String(c.body)));
       // 접점 지정 칸은 수집 모드가 켜져 있을 때만 보여준다
-      if (testMode && c.test && !c.place) {
+      if (testMode && unassigned) {
         const form = assignForm(c);
         if (form) card.append(form);
       }
@@ -450,7 +454,7 @@
   // 수집 모드로 올라온, 아직 접점이 없는 문자에 붙는 한 줄짜리 입력칸.
   // 본문에서 찾은 아이디(SKT) 또는 발신번호(LG U+)를 고른 접점에 등록한다.
   function assignForm(c) {
-    const ids = [...new Set(String(c.body || '').match(/(?<![A-Za-z0-9])[A-Z]{1,2}\d{6,10}(?!\d)/g) || [])];
+    const ids = [...new Set([...(String(c.body || '').match(/(?<![A-Za-z0-9])[A-Z]{1,2}\d{6,10}(?!\d)/g) || []), ...(c.id ? [String(c.id)] : [])])];
     const choices = ids.map((id) => ({ kind: 'skt', value: id, text: `SKT 아이디 ${id}` }));
     if (c.sender && c.sender !== '-') {
       choices.push({ kind: 'lgu', value: String(c.sender), text: `LG U+ 발신번호 ${c.sender}` });
