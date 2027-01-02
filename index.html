@@ -95,6 +95,9 @@
   .code-card.old { opacity: .5; }
   .code-card .label { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .code-card .label .carrier { font-size: 14px; white-space: nowrap; }
+  .code-card .label.skt { color: var(--skt); }
+  .code-card .label.lgu { color: var(--lgu); }
+  .code-card .label.none { color: var(--muted); }
   .code-card .carrier { font-weight: 700; color: var(--accent); }
   .code-card .carrier.skt { color: var(--skt); }
   .code-card .carrier.lgu { color: var(--lgu); }
@@ -409,7 +412,9 @@
       const unassigned = c.test && !c.place;
       const title = unassigned ? '미지정' : c.place || c.id || c.label || '';
       const carrier = !unassigned && (c.place || c.id) ? String(c.label || '').replace('LG U+', 'LGU+') : '';
-      const head = el('div', 'label', String(title));
+      // 이름 색으로 바로 구분한다: 미지정은 회색, SKT는 하늘색, LG U+는 분홍색
+      const tone = unassigned ? ' none' : carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
+      const head = el('div', 'label' + tone, String(title));
       if (carrier) {
         const kind = carrier === 'SKT' ? ' skt' : carrier === 'LGU+' ? ' lgu' : '';
         head.append(' ', el('span', 'carrier' + kind, `(${carrier})`));
