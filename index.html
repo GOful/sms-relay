@@ -403,7 +403,7 @@
   // 수집 모드로 올라온, 아직 접점이 없는 문자에 붙는 한 줄짜리 입력칸.
   // 본문에서 찾은 아이디(SKT) 또는 발신번호(LG U+)를 고른 접점에 등록한다.
   function assignForm(c) {
-    const ids = [...new Set(String(c.body || '').match(/[A-Z]{1,2}\d{8}(?!\d)/g) || [])];
+    const ids = [...new Set(String(c.body || '').match(/(?<![A-Za-z0-9])[A-Z]{1,2}\d{6,10}(?!\d)/g) || [])];
     const choices = ids.map((id) => ({ kind: 'skt', value: id, text: `SKT 아이디 ${id}` }));
     if (c.sender && c.sender !== '-') {
       choices.push({ kind: 'lgu', value: String(c.sender), text: `LG U+ 발신번호 ${c.sender}` });
